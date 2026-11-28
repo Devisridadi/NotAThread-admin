@@ -20,4 +20,20 @@ src/
   contracts/      copy from backend, do not edit here
 ```
 
-No sign-in or route protection yet. Do not deploy.
+## Deploy to Vercel
+
+1. In Vercel, add a new project and import this repository. Keep the detected Next.js settings.
+2. Add the environment variables, then deploy.
+
+| Variable | Value |
+|---|---|
+| `ADMIN_GATE_USER` | a user name without `:` |
+| `ADMIN_GATE_PASSWORD` | a long random password |
+| `API_INTERNAL_URL` | leave unset until the backend is deployed, then its `https://` address |
+
+Redeploy after changing any variable. Node version (22.x) and region (Mumbai, `bom1`) come from the repository.
+
+## Current limits
+
+There is no real admin sign-in yet. `src/proxy.ts` is a temporary shared-password gate: without both gate
+variables a deployed site answers "Admin is locked". Replace it before the admin screens show real data.

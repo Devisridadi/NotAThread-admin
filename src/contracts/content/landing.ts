@@ -14,23 +14,34 @@ export interface HeroContent {
   image: FileRef | null;
 }
 
-/** A transparent cut-out that orbits the landing hero. Matched to a collection by slug. */
-export interface HeroCutout {
-  collectionSlug: string;
+export interface HeroHighlight {
+  icon: 'hand' | 'gem' | 'truck';
+  label: string;
+}
+
+/** A piece of scenery and where it sits on the backdrop artwork, in artwork pixels (centre and size). */
+export interface HeroScenery {
   image: FileRef;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface LandingHeroContent {
-  /** The brand logo. Its alt text is the brand name and opens the page heading. */
+  /** The brand logo, used as the page heading. Its alt text is the brand name. */
   logo: FileRef;
   tagline: string;
   cta: LinkContent;
   scrollCue: LinkContent;
-  highlights: string[];
+  highlights: HeroHighlight[];
+  /** Full artwork, 1672 by 941 or the same shape. */
   backdrop: FileRef;
-  /** The point of the backdrop that sits behind the logo, as fractions from the top left. */
-  backdropFocus: { x: number; y: number };
-  cutouts: HeroCutout[];
+  /** The planet horizon, added on tall screens where the artwork crops it away. */
+  horizon: FileRef;
+  /** Transparent cut-outs that travel around the heading, in orbit order. */
+  orbiters: FileRef[];
+  scenery: HeroScenery[];
 }
 
 export interface Offer {
