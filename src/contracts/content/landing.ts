@@ -57,19 +57,87 @@ export interface ProcessStep {
   body: string;
 }
 
+/** The words above a landing section. */
+export interface SectionHeading {
+  eyebrow: string;
+  title: string;
+  intro: string | null;
+}
+
+export type LandingSectionKey =
+  | 'collections'
+  | 'featured'
+  | 'customise'
+  | 'process'
+  | 'gallery'
+  | 'offers'
+  | 'bulk'
+  | 'reviews'
+  | 'contact';
+
+export interface CustomiseStep {
+  /** Short name shown on the step marker. */
+  label: string;
+  title: string;
+  body: string;
+  /** Examples of what the customer can say at this step. Information only. */
+  examples: string[];
+}
+
+export interface CustomiseContent {
+  steps: CustomiseStep[];
+  cta: LinkContent;
+  /** Example work: a portrait and a round crop, in that order. */
+  images: FileRef[];
+  /** A transparent cut-out floating beside the examples. */
+  accent: FileRef;
+}
+
+export interface CraftFrame {
+  title: string;
+  caption: string;
+  image: FileRef;
+}
+
 export interface StoryContent {
   eyebrow: string;
   title: string;
   paragraphs: string[];
-  highlights: ProcessStep[];
-  image: FileRef | null;
+  pullQuote: string;
+  /** The first frame is shown large beside the story. */
+  frames: CraftFrame[];
+}
+
+/** One way of buying, as a series of steps. */
+export interface ProcessPath {
+  title: string;
+  steps: ProcessStep[];
+}
+
+export interface GalleryItem {
+  id: Uuid;
+  caption: string;
+  image: FileRef;
+  /** True for a transparent cut-out, which floats on the galaxy artwork. */
+  cutout: boolean;
+}
+
+export interface BulkContent {
+  audiences: string[];
+  cta: LinkContent;
 }
 
 export interface LandingContent {
   hero: LandingHeroContent;
-  offers: Offer[];
-  processSteps: ProcessStep[];
+  headings: Record<LandingSectionKey, SectionHeading>;
+  customise: CustomiseContent;
   story: StoryContent;
+  processPaths: ProcessPath[];
+  gallery: GalleryItem[];
+  offers: Offer[];
+  /** A transparent cut-out beside the first offer. */
+  offerAccent: FileRef;
+  bulk: BulkContent;
 }
 
 /** Edited by the admin in site_settings. A null value means "not configured yet". */
@@ -87,4 +155,6 @@ export interface FeaturedReview {
   productName: string;
   rating: 1 | 2 | 3 | 4 | 5;
   body: string;
+  /** A photograph of the reviewed piece, when there is one. */
+  image: FileRef | null;
 }
