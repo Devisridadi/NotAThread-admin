@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+/*
+ * Semantic tokens (ARCHITECTURE.md 1.1). Colours come from the old site's palette.
+ * Change values here; components never use raw hex.
+ */
+@theme {
+  --color-brand: #421d36;
+  --color-brand-hover: #5a2b4b;
+  --color-brand-contrast: #f8f3ec;
+  --color-accent: #b8873d;
+
+  --color-bg: #f8f3ec;
+  --color-surface: #ffffff;
+  --color-surface-muted: #efe4d6;
+  --color-border: #e5d6c7;
+
+  --color-text: #171419;
+  --color-text-muted: #5e4b56;
+  --color-text-inverse: #f8f3ec;
+
+  --color-night: #0b0414;
+  --color-night-plum: #2a0d45;
+  --color-orchid: #c97bff;
+  --color-gold: #f5d69b;
+  --color-lavender: #c9b6df;
+  --color-sand: #e8d8c3;
+
+  --color-success: #2f6b45;
+  --color-warning: #8a5a12;
+  --color-danger: #a3282f;
+  --color-info: #2b5a86;
+  --color-focus-ring: #421d36;
+
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-twinkle: twinkle 3.8s ease-in-out infinite;
+  --animate-nebula: nebula 9s ease-in-out infinite;
+
+  @keyframes twinkle {
+    0%, 100% { opacity: 0.25; transform: scale(0.85); }
+    50% { opacity: 1; transform: scale(1.25); }
+  }
+  @keyframes nebula {
+    0%, 100% { opacity: 0.55; transform: scale(1) translate3d(0, 0, 0); }
+    50% { opacity: 0.85; transform: scale(1.06) translate3d(0, -10px, 0); }
+  }
+}
+
+@theme inline {
+  --font-display: var(--font-cormorant), Georgia, serif;
+  --font-sans: var(--font-jakarta), system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+  }
+  body {
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 3px;
+  }
+  /* Dark sections need a light focus ring to stay visible. */
+  .on-dark {
+    --color-focus-ring: #f5d69b;
+  }
+}
+
+/* Scroll reveal: content is visible by default; JS only hides what is still off-screen. */
+[data-reveal] {
+  transition: opacity 0.75s var(--ease-standard), transform 0.75s var(--ease-standard);
+}
+[data-reveal="hidden"] {
+  opacity: 0;
+  transform: translateY(26px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
