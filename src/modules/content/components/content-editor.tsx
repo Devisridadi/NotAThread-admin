@@ -1,7 +1,7 @@
 'use client';
 
 import type { LandingSectionKey } from '@nat/contracts/content/landing';
-import { Heading, Home, Image as ImageIcon, ListOrdered } from 'lucide-react';
+import { BookOpen, Heading, Home, Image as ImageIcon, ListOrdered, PencilRuler, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { formatDateTime, nowIso } from '@/shared/lib/format';
 import { buttonClass } from '@/shared/ui/button-styles';
@@ -11,7 +11,12 @@ import { CheckboxField, type Choice, TextAreaField, TextField } from '@/shared/u
 import { Panel } from '@/shared/ui/panel';
 import { StageCards } from '@/shared/ui/stage-cards';
 import type { ContentDraft } from '../services/content.service';
+import { STORY_MIN_PICTURES } from '../types/landing-draft';
+import { CustomiseEditor } from './customise-editor';
+import { FeaturedEditor } from './featured-editor';
+import { HeadingFields } from './heading-fields';
 import { OrderedPicker } from './ordered-picker';
+import { StoryEditor } from './story-editor';
 
 const SECTION_NAMES: Record<LandingSectionKey, string> = {
   collections: 'Collections',
@@ -25,7 +30,10 @@ const SECTION_NAMES: Record<LandingSectionKey, string> = {
   contact: 'Contact',
 };
 
-type Tab = 'hero' | 'sections' | 'featured' | 'home';
+type Tab = 'hero' | 'featured' | 'customise' | 'story' | 'sections' | 'picks' | 'home';
+
+/** These sections have their own tab, so their headings are edited there. */
+const OWN_TAB: LandingSectionKey[] = ['featured', 'customise'];
 
 interface ContentEditorProps {
   draft: ContentDraft;
@@ -36,6 +44,8 @@ interface ContentEditorProps {
 }
 
 export function ContentEditor({ draft: initial, products, collections, offers, reviews }: ContentEditorProps) {
+  /** What the website shows now, for undo and discard. */
+  const [live, setLive] = useState(initial);
   const [draft, setDraft] = useState(initial);
   const [tab, setTab] = useState<Tab>('hero');
   const [dirty, setDirty] = useState(false);
@@ -63,6 +73,30 @@ export function ContentEditor({ draft: initial, products, collections, offers, r
       if (draft.homePromo.linkHref && !draft.homePromo.linkHref.startsWith('/'))
         problems.push('Customer home banner: the link must be a page on this site, starting with /.');
     }
+    draft.landingProductIds.forEach((id) => {
+      const photo = draft.productPhotos[id];
+      if (photo && !photo.alt.trim()) {
+        const product = products.find((item) => item.value === id)?.label ?? id;
+        problems.push(`Featured pieces: describe the picture of ${product}.`);
+      }
+    });
+    const { customise, story } = draft;
+    if (!customise.ctaLabel.trim()) problems.push('Customise your own: the button needs a label.');
+    if (!customise.pictures.tall.alt.trim()) problems.push('Customise your own: describe the tall picture.');
+    if (!customise.pictures.round.alt.trim()) problems.push('Customise your own: describe the round picture.');
+    customise.steps.forEach((step, index) => {
+      if (!step.label.trim() || !step.title.trim() || !step.body.trim())
+        problems.push(`Customise your own: step ${index + 1} needs a name, a title and an explanation.`);
+    });
+    if (story.headline.some((line) => !line.trim())) problems.push('About story: both heading lines are needed.');
+    if (!story.text.trim()) problems.push('About story: write the story.');
+    if (!story.portrait.alt.trim()) problems.push('About story: describe the main photo.');
+    if (story.pictures.length < STORY_MIN_PICTURES)
+      problems.push(`About story: use at least ${STORY_MIN_PICTURES} moving pictures.`);
+    story.pictures.forEach((item, index) => {
+      if (!item.picture.url) problems.push(`About story: picture ${index + 1} has no picture. Add one or remove it.`);
+      if (!item.title.trim()) problems.push(`About story: picture ${index + 1} needs a title.`);
+    });
     setErrors(problems);
     return problems.length === 0;
   };
@@ -79,7 +113,7 @@ export function ContentEditor({ draft: initial, products, collections, offers, r
           {dirty ? (
             <strong className="text-warning">Unpublished changes</strong>
           ) : (
-            <>Live since {draft.publishedAt ? formatDateTime(draft.publishedAt) : 'never'}</>
+            <>Live since {live.publishedAt ? formatDateTime(live.publishedAt) : 'never'}</>
           )}
         </p>
         <div className="flex flex-wrap gap-2">
@@ -88,7 +122,7 @@ export function ContentEditor({ draft: initial, products, collections, offers, r
             className={buttonClass('secondary')}
             disabled={!dirty}
             onClick={() => {
-              setDraft(initial);
+              setDraft(live);
               setDirty(false);
               setErrors([]);
               showFlash('Changes discarded');
@@ -101,13 +135,15 @@ export function ContentEditor({ draft: initial, products, collections, offers, r
             triggerVariant="primary"
             disabled={!dirty}
             title="Publish these changes?"
-            description="The landing page and customer home update for everyone within a minute."
+            description="Preview only: saving is not connected yet, so the website will not change."
             confirmLabel="Publish"
             onConfirm={() => {
               if (!validate()) return;
-              setDraft((value) => ({ ...value, publishedAt: nowIso() }));
+              const published = { ...draft, publishedAt: nowIso() };
+              setDraft(published);
+              setLive(published);
               setDirty(false);
-              showFlash('Published');
+              showFlash('Published in this preview only. The website is unchanged.');
             }}
           />
         </div>
@@ -127,8 +163,11 @@ export function ContentEditor({ draft: initial, products, collections, offers, r
         onChange={setTab}
         options={[
           { value: 'hero', label: 'Landing hero', hint: 'Tagline, button and highlights', icon: ImageIcon },
-          { value: 'sections', label: 'Section headings', hint: 'Titles down the landing page', icon: Heading },
-          { value: 'featured', label: 'Landing picks', hint: 'Which items show, in order', icon: ListOrdered },
+          { value: 'featured', label: 'Featured pieces', hint: 'Pieces and their pictures', icon: Sparkles },
+          { value: 'customise', label: 'Customise your own', hint: 'Pictures and steps', icon: PencilRuler },
+          { value: 'story', label: 'About story', hint: 'Photos and story', icon: BookOpen },
+          { value: 'sections', label: 'Other headings', hint: 'Titles down the landing page', icon: Heading },
+          { value: 'picks', label: 'Other picks', hint: 'Collections, offers, reviews', icon: ListOrdered },
           { value: 'home', label: 'Customer home', hint: 'Welcome, banner and picks', icon: Home },
         ]}
       />
@@ -170,42 +209,53 @@ export function ContentEditor({ draft: initial, products, collections, offers, r
         </Panel>
       )}
 
+      {tab === 'featured' && (
+        <FeaturedEditor
+          heading={draft.headings.featured}
+          onHeading={(heading) => update({ headings: { ...draft.headings, featured: heading } })}
+          products={products}
+          selected={draft.landingProductIds}
+          onSelected={(landingProductIds) => update({ landingProductIds })}
+          photos={draft.productPhotos}
+          originals={live.productPhotos}
+          onPhoto={(id, picture) => {
+            const productPhotos = { ...draft.productPhotos };
+            if (picture) productPhotos[id] = picture;
+            else delete productPhotos[id];
+            update({ productPhotos });
+          }}
+        />
+      )}
+
+      {tab === 'customise' && (
+        <CustomiseEditor
+          heading={draft.headings.customise}
+          onHeading={(heading) => update({ headings: { ...draft.headings, customise: heading } })}
+          value={draft.customise}
+          original={live.customise}
+          onChange={(customise) => update({ customise })}
+        />
+      )}
+
+      {tab === 'story' && <StoryEditor value={draft.story} original={live.story} onChange={(story) => update({ story })} />}
+
       {tab === 'sections' && (
         <div className="grid gap-4 lg:grid-cols-2">
-          {(Object.keys(draft.headings) as LandingSectionKey[]).map((key) => {
-            const heading = draft.headings[key];
-            const set = (patch: Partial<typeof heading>) =>
-              update({ headings: { ...draft.headings, [key]: { ...heading, ...patch } } });
-            return (
+          {(Object.keys(draft.headings) as LandingSectionKey[])
+            .filter((key) => !OWN_TAB.includes(key))
+            .map((key) => (
               <Panel key={key} title={SECTION_NAMES[key]}>
-                <div className="flex flex-col gap-3">
-                  <TextField label="Small heading" value={heading.eyebrow} onChange={(event) => set({ eyebrow: event.target.value })} />
-                  <TextField label="Title" required value={heading.title} onChange={(event) => set({ title: event.target.value })} />
-                  <TextAreaField
-                    label="Intro"
-                    rows={2}
-                    value={heading.intro ?? ''}
-                    onChange={(event) => set({ intro: event.target.value || null })}
-                  />
-                </div>
+                <HeadingFields
+                  heading={draft.headings[key]}
+                  onChange={(heading) => update({ headings: { ...draft.headings, [key]: heading } })}
+                />
               </Panel>
-            );
-          })}
+            ))}
         </div>
       )}
 
-      {tab === 'featured' && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Panel title="Featured pieces">
-            <OrderedPicker
-              label="Products"
-              hint="Published products only. Four fit best."
-              max={8}
-              choices={products}
-              value={draft.landingProductIds}
-              onChange={(landingProductIds) => update({ landingProductIds })}
-            />
-          </Panel>
+      {tab === 'picks' && (
+        <div className="grid items-start gap-4 lg:grid-cols-3">
           <Panel title="Collections rail">
             <OrderedPicker
               label="Collections"

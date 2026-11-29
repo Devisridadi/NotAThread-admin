@@ -33,7 +33,7 @@ export function OrderedPicker({ label, hint, choices, value, onChange, max }: Or
   };
 
   return (
-    <fieldset>
+    <fieldset className="min-w-0">
       <legend className="text-sm font-semibold">{label}</legend>
       {hint && <p className="text-xs text-text-muted">{hint}</p>}
       {value.length === 0 ? (

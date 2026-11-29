@@ -1,5 +1,7 @@
 import type { LandingSectionKey, SectionHeading, SiteSettings } from '@nat/contracts/content/landing';
 import type { IsoDateTime } from '@nat/contracts/entities';
+import type { CustomiseDraft, PictureDraft, StoryDraft } from '../types/landing-draft';
+import { CUSTOMISE, PRODUCT_PHOTOS, STORY } from './landing-pictures';
 
 /*
  * SAMPLE DATA. Texts copy what the customer site shows today (web content.service and landing-sections).
@@ -40,6 +42,10 @@ export interface ContentDraft {
   landingReviewIds: string[];
   homeProductIds: string[];
   homeOfferIds: string[];
+  /** Main photo of each product, by product id. */
+  productPhotos: Record<string, PictureDraft>;
+  customise: CustomiseDraft;
+  story: StoryDraft;
   publishedAt: IsoDateTime | null;
 }
 
@@ -99,6 +105,9 @@ const CONTENT: ContentDraft = {
   landingReviewIds: ['rev-4'],
   homeProductIds: ['prd-biscuit-rug', 'prd-panda-spectacle-holder'],
   homeOfferIds: ['promo-welcome', 'promo-sample500'],
+  productPhotos: PRODUCT_PHOTOS,
+  customise: CUSTOMISE,
+  story: STORY,
   publishedAt: '2026-11-28T18:00:00Z',
 };
 

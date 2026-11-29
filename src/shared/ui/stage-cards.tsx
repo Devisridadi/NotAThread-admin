@@ -24,6 +24,7 @@ const COLUMNS: Record<number, string> = {
   4: 'lg:grid-cols-4',
   5: 'sm:grid-cols-3 xl:grid-cols-5',
   6: 'sm:grid-cols-3 xl:grid-cols-6',
+  7: 'sm:grid-cols-4 2xl:grid-cols-7',
 };
 
 /** Large cards that show a count and filter (or switch) what is below them. */
