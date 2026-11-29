@@ -75,13 +75,29 @@ const CONTENT: ContentDraft = {
     highlights: ['Handmade with Care', 'Premium Quality', 'Local Delivery'],
   },
   headings: {
-    collections: { eyebrow: 'Our collections', title: 'Five worlds, one thread', intro: null },
+    collections: {
+      eyebrow: 'Our collections',
+      title: 'Five worlds, one thread',
+      intro: 'Choose where to begin. Every collection can be made around your colours, names and memories.',
+    },
     featured: { eyebrow: 'Sample products and prices', title: 'Featured pieces', intro: null },
-    customise: { eyebrow: 'Made around you', title: 'Customise your own', intro: null },
+    customise: {
+      eyebrow: 'Made around you',
+      title: 'Customise your own',
+      intro: 'Send us your idea and a reference photograph. We review it and send you a quotation to accept or decline.',
+    },
     process: { eyebrow: 'How it works', title: 'Two paths to your piece', intro: null },
-    gallery: { eyebrow: 'Customer creations', title: 'Pieces that found a home', intro: null },
+    gallery: {
+      eyebrow: 'Customer creations',
+      title: 'Pieces that found a home',
+      intro: 'Preview only. These are sample pictures until real customer photographs are added.',
+    },
     offers: { eyebrow: 'Samples', title: 'Offers and highlights', intro: null },
-    bulk: { eyebrow: 'Bulk and event orders', title: 'Many pieces, one story', intro: null },
+    bulk: {
+      eyebrow: 'Bulk and event orders',
+      title: 'Many pieces, one story',
+      intro: 'Tell us the occasion, quantity and date. We reply with a bulk quotation.',
+    },
     reviews: { eyebrow: 'Sample reviews', title: 'What customers say', intro: null },
     contact: { eyebrow: 'Get in touch', title: 'Talk to us', intro: null },
   },

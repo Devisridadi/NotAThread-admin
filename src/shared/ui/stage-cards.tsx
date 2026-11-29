@@ -34,13 +34,15 @@ export function StageCards<T extends string>({ label, value, options, onChange }
       {options.map(({ icon: Icon, ...option }) => {
         const active = option.value === value;
         const alert = !active && option.alert;
+        // Cards that only switch sections stay short on phones, so the section is not pushed far down.
+        const plain = option.count === undefined;
         return (
           <button
             key={option.value}
             type="button"
             aria-pressed={active}
             onClick={() => onChange(option.value)}
-            className={`flex flex-col items-start rounded-2xl border p-4 text-left transition-colors last:odd:col-span-2 sm:last:odd:col-span-1 ${
+            className={`flex min-h-11 flex-col items-start justify-center rounded-2xl border text-left transition-colors last:odd:col-span-2 sm:justify-start sm:last:odd:col-span-1 ${plain ? 'p-3 sm:p-4' : 'p-4'} ${
               active
                 ? 'border-brand bg-brand text-brand-contrast'
                 : alert
@@ -48,11 +50,13 @@ export function StageCards<T extends string>({ label, value, options, onChange }
                   : 'border-border bg-surface hover:border-brand/60'
             }`}
           >
-            <Icon aria-hidden className={`size-5 ${active ? 'text-gold' : alert ? 'text-danger' : 'text-text-muted'}`} />
+            <Icon aria-hidden className={`size-5 ${plain ? 'hidden sm:block' : ''} ${active ? 'text-gold' : alert ? 'text-danger' : 'text-text-muted'}`} />
             {option.count !== undefined && <span className="mt-2 text-3xl font-semibold tabular-nums">{option.count}</span>}
-            <span className={`font-semibold ${option.count === undefined ? 'mt-2' : ''}`}>{option.label}</span>
+            <span className={`font-semibold ${plain ? 'text-sm sm:mt-2 sm:text-base' : ''}`}>{option.label}</span>
             {option.hint && (
-              <span className={`text-xs ${active ? 'text-brand-contrast/80' : 'text-text-muted'}`}>{option.hint}</span>
+              <span className={`text-xs ${plain ? 'hidden sm:block' : ''} ${active ? 'text-brand-contrast/80' : 'text-text-muted'}`}>
+                {option.hint}
+              </span>
             )}
           </button>
         );

@@ -87,12 +87,12 @@ export function PictureField({ label, picture, original, onChange, frame, descri
       </p>
       {/* The website is dark behind its pictures, so the preview is too. */}
       <div className="rounded-2xl bg-night p-3">
-        <div className={`mx-auto w-full max-w-sm overflow-hidden ${box}`}>
+        <div className={`relative mx-auto w-full max-w-sm overflow-hidden ${box}`}>
           {picture ? (
             // A preview that may be a file on this computer, so next/image is not used.
-            <img src={picture.url} alt="" className={`size-full ${picture.cutout ? 'object-contain' : 'object-cover'}`} />
+            <img src={picture.url} alt="" className={`absolute inset-0 size-full ${picture.cutout ? 'object-contain' : 'object-cover'}`} />
           ) : (
-            <span className="flex size-full items-center justify-center rounded-[inherit] border border-dashed border-lavender/60 p-3 text-center text-sm text-lavender">
+            <span className="absolute inset-0 flex items-center justify-center rounded-[inherit] border border-dashed border-lavender/60 p-3 text-center text-sm text-lavender">
               No picture yet
             </span>
           )}
@@ -151,7 +151,7 @@ export function PictureField({ label, picture, original, onChange, frame, descri
       </div>
       {describe && picture && (
         <TextField
-          label={`Description of ${label.toLowerCase()}`}
+          label={`Description: ${label}`}
           required
           value={picture.alt}
           onChange={(event) => onChange({ ...picture, alt: event.target.value })}

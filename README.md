@@ -23,6 +23,13 @@ src/
   contracts/      copy from backend, do not edit here
 ```
 
+## Landing page pictures
+
+Content has a tab each for the landing page's Featured pieces, Customise your own and About story sections:
+replace pictures (JPG, PNG or WebP up to 5 MB), edit words and reorder. **The website does not change yet.**
+Saving needs the backend: file uploads, a content API and `web` reading from it. The current pictures are
+copies in `public/images/site`.
+
 ## Deploy to Vercel
 
 1. In Vercel, add a new project and import this repository. Keep the detected Next.js settings.
