@@ -1,6 +1,7 @@
 # admin
 
-Admin dashboard. Runs on http://localhost:3002. Screens are placeholders for now.
+Admin dashboard. Runs on http://localhost:3002. Every screen is built with sample data: changes stay on the
+page and nothing is saved until the API exists.
 
 ```powershell
 npm install
@@ -32,6 +33,21 @@ src/
 | `API_INTERNAL_URL` | leave unset until the backend is deployed, then its `https://` address |
 
 Redeploy after changing any variable. Node version (22.x) and region (Mumbai, `bom1`) come from the repository.
+
+## Screens
+
+Dashboard, reports, orders (list and detail with status, delivery, notes, payments and refunds), custom orders
+(quotation versions, messages, notes), customers, delivery areas, offers, products (list and editor),
+collections and subcategories, inventory, materials, reviews, enquiries, content, settings, email log,
+audit logs and the sign-in page.
+
+Sample data lives in each module's `services/*.service.ts`. Replace those function bodies with API calls.
+Admin-only shapes (promotions, service areas, stock, materials, audit and email log, admin order and request
+views) are defined next to those services and must move into `backend/src/contracts` before their endpoints
+are built.
+
+Browser checks: `node ../_tools/browser-checks/admin-checks.mjs` against a production build on port 3006
+(gate user `tester`, password `local-test-only`).
 
 ## Current limits
 

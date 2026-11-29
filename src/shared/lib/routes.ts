@@ -17,8 +17,15 @@ export type AdminSection =
   | 'reports'
   | 'audit-logs';
 
+const seg = (value: string) => encodeURIComponent(value);
+
 export const routes = {
   login: () => '/login',
   dashboard: () => '/',
   section: (name: AdminSection) => `/${name}`,
+  order: (ref: string) => `/orders/${seg(ref)}`,
+  customOrder: (ref: string) => `/custom-orders/${seg(ref)}`,
+  customer: (id: string) => `/customers/${seg(id)}`,
+  product: (id: string) => `/products/${seg(id)}`,
+  newProduct: () => '/products/new',
 } as const;

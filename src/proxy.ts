@@ -32,5 +32,5 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Static files and the logo stay open; every page and API path is gated.
-  matcher: ['/((?!_next/static|_next/image|images/|icon.svg).*)'],
+  matcher: ['/((?!_next/static|_next/image|images/|icon.png|apple-icon.png).*)'],
 };

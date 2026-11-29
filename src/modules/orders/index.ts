@@ -1,2 +1,6 @@
-// Public API of the orders module. Nothing built yet.
-export {};
+// Public API of the orders module (admin): order list, order workspace and status rules.
+export { getDeliveryQueue, getOrder, getOrders, getOrdersForCustomer } from './services/orders.service';
+export { OrderList } from './components/order-list';
+export { OrderWorkspace } from './components/order-workspace';
+export { OrderTable } from './components/order-table';
+export type { AdminOrder } from './types/admin-order';

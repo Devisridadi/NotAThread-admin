@@ -1,14 +1,19 @@
 import type { Metadata } from 'next';
-import { PageStub } from '@/shared/layout/page-stub';
+import { AuditLogView, getAuditLog } from '@/modules/reporting';
+import { Page } from '@/shared/ui/page';
+import { PreviewNotice } from '@/shared/ui/preview-notice';
 
 export const metadata: Metadata = { title: 'Audit logs' };
 
-export default function AdminAuditLogsPage() {
+export default async function AdminAuditLogsPage() {
+  const entries = await getAuditLog();
   return (
-    <PageStub
-      title={'Audit logs'}
-      description={'History of sensitive actions.'}
-      plan="Admin phase"
-    />
+    <Page
+      title="Audit logs"
+      description="Every sign-in, admin change, payment, refund and stock adjustment, with its reason. Records cannot be edited or deleted."
+    >
+      <PreviewNotice>Sample records. The real log is written by the server.</PreviewNotice>
+      <AuditLogView entries={entries} />
+    </Page>
   );
 }

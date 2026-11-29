@@ -1,14 +1,19 @@
 import type { Metadata } from 'next';
-import { PageStub } from '@/shared/layout/page-stub';
+import { getRequests, RequestList } from '@/modules/requests';
+import { Page } from '@/shared/ui/page';
+import { PreviewNotice } from '@/shared/ui/preview-notice';
 
 export const metadata: Metadata = { title: 'Custom orders' };
 
-export default function AdminCustomOrdersPage() {
+export default async function AdminCustomOrdersPage() {
+  const requests = await getRequests();
   return (
-    <PageStub
-      title={'Custom orders'}
-      description={'Custom and bulk requests and quotations.'}
-      plan="Admin phase"
-    />
+    <Page
+      title="Custom orders"
+      description="Custom and bulk requests. Review them, send quotations and turn accepted ones into orders."
+    >
+      <PreviewNotice />
+      <RequestList requests={requests} />
+    </Page>
   );
 }

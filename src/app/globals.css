@@ -32,6 +32,10 @@
   --color-info: #2b5a86;
   --color-focus-ring: #421d36;
 
+  /* Data marks in charts. Checked with the dataviz palette validator on the white surface. */
+  --color-chart: #8b4f9e;
+  --color-chart-grid: #ece3da;
+
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
 
   --animate-twinkle: twinkle 3.8s ease-in-out infinite;

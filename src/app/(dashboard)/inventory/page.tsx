@@ -1,14 +1,19 @@
 import type { Metadata } from 'next';
-import { PageStub } from '@/shared/layout/page-stub';
+import { getStock, StockManager } from '@/modules/inventory';
+import { Page } from '@/shared/ui/page';
+import { PreviewNotice } from '@/shared/ui/preview-notice';
 
 export const metadata: Metadata = { title: 'Inventory' };
 
-export default function AdminInventoryPage() {
+export default async function AdminInventoryPage() {
+  const { rows, moves, madeToOrder } = await getStock();
   return (
-    <PageStub
-      title={'Inventory'}
-      description={'Stock levels and adjustments.'}
-      plan="Admin phase"
-    />
+    <Page
+      title="Inventory"
+      description="Stock for ready-made pieces, made-to-order availability, and every stock change with its reason."
+    >
+      <PreviewNotice />
+      <StockManager rows={rows} moves={moves} madeToOrder={madeToOrder} />
+    </Page>
   );
 }
