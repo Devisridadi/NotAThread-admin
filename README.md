@@ -53,13 +53,18 @@ Browser checks: `node ../_tools/browser-checks/admin-checks.mjs` against a produ
 
 ## Sign-in
 
-Every page needs a sign-in, locally and on a live server. This is a temporary sign-in for one admin, checked
+Every page needs a sign-in, unless it is switched off for local work (below). This is a temporary sign-in for one admin, checked
 by the admin app itself (`src/proxy.ts`, `src/shared/lib/admin-session.ts`):
 
 - The email or user name and password come from `ADMIN_GATE_USER` and `ADMIN_GATE_PASSWORD`.
 - A signed, httpOnly cookie keeps you signed in for up to 8 hours without use, 24 hours in total.
 - Five wrong tries from one address lock it for 15 minutes (counted in memory, per server copy).
 - Sign out clears the cookie in that browser. Changing the password signs out every device.
+
+**While building:** put `ADMIN_SKIP_LOGIN=true` in `.env.local` to open every page without signing in. Sign out
+still works and leads to the sign-in page, which then offers "Continue without signing in". It works only with
+`npm run dev`; a built or deployed admin ignores it and always asks for sign-in. Set it to `false` to
+require sign-in locally too.
 
 ## Current limits
 

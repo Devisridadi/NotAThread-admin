@@ -33,6 +33,14 @@ export function adminCredentials(): AdminCredentials | null {
   return user && password ? { user, password } : null;
 }
 
+/**
+ * Lets you open the admin on your own computer without signing in. It only works under "npm run dev":
+ * a built or deployed admin always asks, whatever the variable says.
+ */
+export function signInSkipped(): boolean {
+  return process.env.NODE_ENV === 'development' && process.env.ADMIN_SKIP_LOGIN === 'true';
+}
+
 const digest = (value: string) => createHash('sha256').update(value).digest();
 const same = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));
 const now = () => Math.floor(Date.now() / 1000);

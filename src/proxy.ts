@@ -6,6 +6,7 @@ import {
   readSessionToken,
   SESSION_COOKIE,
   sessionCookieOptions,
+  signInSkipped,
 } from '@/shared/lib/admin-session';
 import { routes } from '@/shared/lib/routes';
 
@@ -24,6 +25,9 @@ function redirectTo(url: URL) {
  * The dashboard layout checks again, and the API will enforce authorization itself.
  */
 export function proxy(request: NextRequest) {
+  // Local work: every page opens. The sign-in page and Sign out still work, but are never forced.
+  if (signInSkipped()) return NextResponse.next();
+
   const credentials = adminCredentials();
   const session = readSessionToken(request.cookies.get(SESSION_COOKIE)?.value, credentials);
   const { pathname, search } = request.nextUrl;

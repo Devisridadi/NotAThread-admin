@@ -1,7 +1,10 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
+import Link from 'next/link';
 import { AdminLoginForm } from '@/modules/identity';
-import { adminCredentials } from '@/shared/lib/admin-session';
+import { adminCredentials, signInSkipped } from '@/shared/lib/admin-session';
+import { routes } from '@/shared/lib/routes';
+import { buttonClass } from '@/shared/ui/button-styles';
 
 export const metadata: Metadata = { title: 'Admin sign in' };
 
@@ -38,6 +41,15 @@ export default async function AdminLoginPage({ searchParams }: Props) {
         <div className="mt-6">
           <AdminLoginForm next={typeof next === 'string' ? next : ''} />
         </div>
+        {/* Only under "npm run dev" with the switch on; a built admin never shows this. */}
+        {signInSkipped() && (
+          <div className="mt-4 border-t border-border pt-4">
+            <Link href={routes.dashboard()} className={buttonClass('secondary', 'w-full')}>
+              Continue without signing in
+            </Link>
+            <p className="mt-2 text-center text-xs text-text-muted">For work on this computer only.</p>
+          </div>
+        )}
       </div>
     </div>
   );
