@@ -21,6 +21,7 @@ const seg = (value: string) => encodeURIComponent(value);
 
 export const routes = {
   login: () => '/login',
+  logout: () => '/logout',
   dashboard: () => '/',
   section: (name: AdminSection) => `/${name}`,
   order: (ref: string) => `/orders/${seg(ref)}`,

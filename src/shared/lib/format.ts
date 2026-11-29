@@ -57,3 +57,22 @@ export function todayInput(): string {
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }
+
+/** The date part of an ISO time in India, for comparing with date inputs. */
+export function indiaDate(iso: IsoDateTime): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(new Date(iso));
+}
+
+/** Whole days from one YYYY-MM-DD date to another. Negative when `to` is earlier. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+}
+
+/** "Today", "Yesterday", "4 days ago", or the date. Pass today from the server so both sides agree. */
+export function age(iso: IsoDateTime, today: string): string {
+  const days = daysBetween(indiaDate(iso), today);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return `${days} days ago`;
+  return formatDate(iso);
+}

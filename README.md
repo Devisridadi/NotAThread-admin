@@ -3,6 +3,8 @@
 Admin dashboard. Runs on http://localhost:3002. Every screen is built with sample data: changes stay on the
 page and nothing is saved until the API exists.
 
+Sign in first: copy the two `ADMIN_GATE_*` lines from `.env.example` into `.env.local` and fill them in.
+
 ```powershell
 npm install
 npm run dev
@@ -28,7 +30,7 @@ src/
 
 | Variable | Value |
 |---|---|
-| `ADMIN_GATE_USER` | a user name without `:` |
+| `ADMIN_GATE_USER` | the email or user name you sign in with |
 | `ADMIN_GATE_PASSWORD` | a long random password |
 | `API_INTERNAL_URL` | leave unset until the backend is deployed, then its `https://` address |
 
@@ -47,9 +49,19 @@ views) are defined next to those services and must move into `backend/src/contra
 are built.
 
 Browser checks: `node ../_tools/browser-checks/admin-checks.mjs` against a production build on port 3006
-(gate user `tester`, password `local-test-only`).
+(started with user `tester`, password `local-test-only`).
+
+## Sign-in
+
+Every page needs a sign-in, locally and on a live server. This is a temporary sign-in for one admin, checked
+by the admin app itself (`src/proxy.ts`, `src/shared/lib/admin-session.ts`):
+
+- The email or user name and password come from `ADMIN_GATE_USER` and `ADMIN_GATE_PASSWORD`.
+- A signed, httpOnly cookie keeps you signed in for up to 8 hours without use, 24 hours in total.
+- Five wrong tries from one address lock it for 15 minutes (counted in memory, per server copy).
+- Sign out clears the cookie in that browser. Changing the password signs out every device.
 
 ## Current limits
 
-There is no real admin sign-in yet. `src/proxy.ts` is a temporary shared-password gate: without both gate
-variables a deployed site answers "Admin is locked". Replace it before the admin screens show real data.
+There are no admin accounts in a database yet, no server-side session list and no audit record of sign-ins.
+Replace this with the backend sign-in (ARCHITECTURE.md D19) before the admin screens show real data.

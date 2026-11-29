@@ -1,13 +1,15 @@
+import { IndianRupee, PencilRuler, ShoppingBag, Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { CustomerDetail, getCustomer } from '@/modules/identity';
 import { getOrdersForCustomer, OrderTable } from '@/modules/orders';
 import { getRequestsForCustomer, RequestTable } from '@/modules/requests';
-import { formatInr } from '@/shared/lib/format';
+import { formatInr, plural } from '@/shared/lib/format';
 import { routes } from '@/shared/lib/routes';
 import { BackLink } from '@/shared/ui/back-link';
 import { Page } from '@/shared/ui/page';
 import { PreviewNotice } from '@/shared/ui/preview-notice';
+import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -27,12 +29,29 @@ export default async function AdminCustomerPage({ params }: Props) {
   return (
     <Page title={customer.name} back={<BackLink href={routes.section('customers')}>Customers</BackLink>}>
       <PreviewNotice />
+      <SummaryCards>
+        <SummaryCard
+          icon={ShoppingBag}
+          label="Orders"
+          value={orders.length}
+          note={orders.length > kept.length ? `${orders.length - kept.length} cancelled` : 'None cancelled'}
+        />
+        <SummaryCard icon={Wallet} label="Paid so far" value={formatInr(spent)} note="After refunds" />
+        <SummaryCard
+          icon={IndianRupee}
+          label="Balance due"
+          value={formatInr(due)}
+          note={due > 0 ? <span className="font-semibold text-warning">Still to collect</span> : 'Nothing owed'}
+        />
+        <SummaryCard
+          icon={PencilRuler}
+          label="Custom requests"
+          value={requests.length}
+          note={requests.length > 0 ? `${plural(requests.length, 'request')} in all` : 'None yet'}
+        />
+      </SummaryCards>
       <CustomerDetail
         customer={customer}
-        summary={[
-          { label: 'Paid so far', value: formatInr(spent) },
-          { label: 'Balance due', value: formatInr(due) },
-        ]}
         orders={<OrderTable orders={orders} caption={`Orders by ${customer.name}`} empty="No orders yet" />}
         requests={<RequestTable requests={requests} />}
       />

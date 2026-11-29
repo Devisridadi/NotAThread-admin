@@ -2,9 +2,10 @@
 
 import type { QuotationVersion } from '@nat/contracts/entities';
 import type { CustomOrderStatus } from '@nat/contracts/enums';
+import { CalendarDays, ClipboardList, IndianRupee, User } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { formatDate, formatDateTime, formatInr, formatPhone, nowIso, parseRupees, toRupeeInput, todayInput } from '@/shared/lib/format';
+import { formatDate, formatDateTime, formatInr, formatPhone, nowIso, parseRupees, plural, toRupeeInput, todayInput } from '@/shared/lib/format';
 import { previewSubmit, text } from '@/shared/lib/preview-submit';
 import { routes } from '@/shared/lib/routes';
 import { buttonClass } from '@/shared/ui/button-styles';
@@ -12,10 +13,20 @@ import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
 import { Flash, useFlash } from '@/shared/ui/flash';
 import { TextAreaField, TextField } from '@/shared/ui/form-field';
 import { Panel } from '@/shared/ui/panel';
+import { ProgressSteps, StoppedNotice } from '@/shared/ui/progress-steps';
 import { StatusBadge } from '@/shared/ui/status-badge';
+import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
 import { SummaryList } from '@/shared/ui/summary-list';
 import { Timeline } from '@/shared/ui/timeline';
-import { KIND_LABEL, QUOTE_STATUS, REQUEST_STATUS, type AdminRequest, type RequestMessage } from '../types/admin-request';
+import {
+  KIND_LABEL,
+  neededByText,
+  nextStep,
+  QUOTE_STATUS,
+  REQUEST_STATUS,
+  type AdminRequest,
+  type RequestMessage,
+} from '../types/admin-request';
 
 const CAN_QUOTE: CustomOrderStatus[] = ['submitted', 'under_review', 'quoted', 'rejected', 'expired'];
 
@@ -33,7 +44,15 @@ function addDays(date: string, days: number): string {
   return value.toISOString().slice(0, 10);
 }
 
-export function RequestWorkspace({ request }: { request: AdminRequest }) {
+const STEPS = ['Submitted', 'Reviewing', 'Quotation sent', 'Accepted', 'Order created'];
+const STEP_AT: Partial<Record<CustomOrderStatus, number>> = { submitted: 0, under_review: 1, quoted: 2, accepted: 3 };
+const STOPPED: Partial<Record<CustomOrderStatus, string>> = {
+  rejected: 'This request was rejected.',
+  expired: 'The quotation expired before the customer accepted it.',
+  withdrawn: 'The customer withdrew this request.',
+};
+
+export function RequestWorkspace({ request, today }: { request: AdminRequest; today: string }) {
   const [status, setStatus] = useState<CustomOrderStatus>(request.status);
   const [quotes, setQuotes] = useState<QuotationVersion[]>(request.quotations);
   const [messages, setMessages] = useState<RequestMessage[]>(request.messages);
@@ -111,18 +130,73 @@ export function RequestWorkspace({ request }: { request: AdminRequest }) {
     return amount !== null && discount !== null ? Math.max(amount - discount, 0) : null;
   })();
 
-  return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <div className="flex min-w-0 flex-col gap-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <StatusBadge tone={REQUEST_STATUS[status].tone}>{REQUEST_STATUS[status].label}</StatusBadge>
-          <span className="text-sm text-text-muted">
-            {KIND_LABEL[request.kind]} request · submitted {formatDateTime(request.createdAt)}
-          </span>
-        </div>
-        <Flash message={flash} />
+  const stopped = STOPPED[status];
+  const due = neededByText({ neededByDate: request.neededByDate, status }, today);
+  const offered = latest ? latest.amountPaise - latest.discountPaise : null;
 
-        <Panel title="What the customer asked for">
+  return (
+    <div className="flex flex-col gap-6">
+      {stopped ? (
+        <StoppedNotice>{stopped}</StoppedNotice>
+      ) : (
+        // An accepted request that has its order has finished every step.
+        <ProgressSteps
+          label="Request progress"
+          steps={STEPS}
+          current={orderRef ? STEPS.length - 1 : (STEP_AT[status] ?? 0)}
+          complete={Boolean(orderRef)}
+        />
+      )}
+
+      <SummaryCards>
+        <SummaryCard
+          icon={ClipboardList}
+          label="Status"
+          value={<StatusBadge tone={REQUEST_STATUS[status].tone}>{REQUEST_STATUS[status].label}</StatusBadge>}
+          note={`Next: ${nextStep(status, orderRef)}`}
+        />
+        <SummaryCard
+          icon={IndianRupee}
+          label="Quotation"
+          value={offered === null ? 'Not quoted' : formatInr(offered)}
+          note={latest ? `Version ${latest.version} · ${QUOTE_STATUS[latest.status].label.toLowerCase()}` : 'No version yet'}
+        />
+        <SummaryCard
+          icon={User}
+          label="Customer"
+          value={
+            <Link
+              href={routes.customer(request.customer.id)}
+              className="-my-2.5 inline-flex min-h-11 items-center font-semibold text-brand hover:underline"
+            >
+              {request.customer.name}
+            </Link>
+          }
+          note={
+            <>
+              <span className="block break-all">{request.customer.email}</span>
+              {formatPhone(request.customer.phoneE164)}
+            </>
+          }
+        />
+        <SummaryCard
+          icon={CalendarDays}
+          label="Needed by"
+          value={<span className="font-semibold">{request.neededByDate ? formatDate(request.neededByDate) : 'Flexible'}</span>}
+          note={
+            <>
+              {due && <span className={`block ${due.soon ? 'font-semibold text-warning' : ''}`}>{due.text}</span>}
+              {KIND_LABEL[request.kind]} · {plural(request.quantity, 'piece')}
+            </>
+          }
+        />
+      </SummaryCards>
+      <Flash message={flash} />
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="flex min-w-0 flex-col gap-6">
+
+        <Panel title="What the customer asked for" description={`Submitted ${formatDateTime(request.createdAt)}`}>
           <p className="whitespace-pre-line">{request.description}</p>
           <div className="mt-4">
             <SummaryList
@@ -386,16 +460,6 @@ export function RequestWorkspace({ request }: { request: AdminRequest }) {
       </div>
 
       <div className="flex min-w-0 flex-col gap-6">
-        <Panel title="Customer">
-          <p className="font-semibold">
-            <Link href={routes.customer(request.customer.id)} className="text-brand hover:underline">
-              {request.customer.name}
-            </Link>
-          </p>
-          <p className="mt-1 break-words text-sm">{request.customer.email}</p>
-          <p className="text-sm">{formatPhone(request.customer.phoneE164)}</p>
-        </Panel>
-
         <Panel title="Internal notes" description="Only admins see these.">
           <form
             {...previewSubmit((data, form) => {
@@ -422,6 +486,7 @@ export function RequestWorkspace({ request }: { request: AdminRequest }) {
         <Panel title="History">
           <Timeline entries={events} />
         </Panel>
+      </div>
       </div>
     </div>
   );

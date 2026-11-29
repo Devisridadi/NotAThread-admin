@@ -2,131 +2,199 @@
 
 import type { Collection, Product } from '@nat/contracts/entities';
 import type { FulfilmentType } from '@nat/contracts/enums';
+import { Archive, CircleCheck, Layers, PackageX, PencilLine } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
-import { formatInr } from '@/shared/lib/format';
+import { useState } from 'react';
+import { plural } from '@/shared/lib/format';
 import { routes } from '@/shared/lib/routes';
+import { buttonClass } from '@/shared/ui/button-styles';
 import { EmptyState } from '@/shared/ui/empty-state';
-import { FilterTabs } from '@/shared/ui/filter-tabs';
 import { SelectField } from '@/shared/ui/form-field';
-import { Panel } from '@/shared/ui/panel';
-import { SearchBox } from '@/shared/ui/search-box';
+import { ListCard } from '@/shared/ui/list-card';
+import { Records } from '@/shared/ui/records';
+import { StageCards } from '@/shared/ui/stage-cards';
 import { StatusBadge } from '@/shared/ui/status-badge';
-import { Table, Td, Th } from '@/shared/ui/table';
 import { Thumb } from '@/shared/ui/thumb';
-import { FULFILMENT_LABELS, PRODUCT_STATUS } from '../types/labels';
+import { FULFILMENT_LABELS, lowestPrice, priceText, PRODUCT_STATUS, soldOutCount, stockText } from '../types/labels';
 
-type StatusFilter = 'all' | Product['status'];
+type Filter = 'all' | 'published' | 'soldout' | 'draft' | 'archived';
+type Sort = 'name' | 'cheapest' | 'dearest';
 
-function priceText(product: Product): string {
-  const prices = product.variants.map((variant) => variant.pricePaise);
-  if (prices.length === 0) return 'On quotation';
-  const low = Math.min(...prices);
-  const high = Math.max(...prices);
-  return low === high ? formatInr(low) : `${formatInr(low)} to ${formatInr(high)}`;
-}
-
-function stockText(product: Product): string {
-  if (product.fulfilmentType !== 'ready_made') return 'Made on order';
-  const total = product.variants.reduce((sum, variant) => sum + (variant.stockQuantity ?? 0), 0);
-  return total === 0 ? 'Out of stock' : `${total} in stock`;
+function matches(product: Product, filter: Filter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'soldout') return product.status === 'published' && soldOutCount(product) > 0;
+  return product.status === filter;
 }
 
 export function ProductList({ products, collections }: { products: Product[]; collections: Collection[] }) {
+  const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
-  const [status, setStatus] = useState<StatusFilter>('all');
   const [collectionId, setCollectionId] = useState('');
   const [type, setType] = useState<FulfilmentType | ''>('');
+  const [sort, setSort] = useState<Sort>('name');
 
-  const collectionName = useMemo(
-    () => Object.fromEntries(collections.map((item) => [item.id, item.name])),
-    [collections],
-  );
+  const collectionName = Object.fromEntries(collections.map((item) => [item.id, item.name]));
+  const count = (value: Filter) => products.filter((product) => matches(product, value)).length;
+  const extraFilters = [collectionId, type].filter(Boolean).length;
 
-  const visible = products.filter((product) => {
-    const q = query.trim().toLowerCase();
-    if (q && !product.name.toLowerCase().includes(q) && !product.variants.some((v) => v.sku.toLowerCase().includes(q)))
-      return false;
-    if (status !== 'all' && product.status !== status) return false;
-    if (collectionId && product.collectionId !== collectionId) return false;
-    if (type && product.fulfilmentType !== type) return false;
-    return true;
-  });
-
-  const count = (value: Product['status']) => products.filter((item) => item.status === value).length;
+  const visible = products
+    .filter((product) => {
+      if (!matches(product, filter)) return false;
+      if (collectionId && product.collectionId !== collectionId) return false;
+      if (type && product.fulfilmentType !== type) return false;
+      const q = query.trim().toLowerCase();
+      return !q || product.name.toLowerCase().includes(q) || product.variants.some((v) => v.sku.toLowerCase().includes(q));
+    })
+    .sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name);
+      // Products priced on quotation go last either way.
+      const left = lowestPrice(a);
+      const right = lowestPrice(b);
+      if (left === null || right === null) return left === right ? 0 : left === null ? 1 : -1;
+      return sort === 'cheapest' ? left - right : right - left;
+    });
 
   return (
-    <Panel flush>
-      <div className="flex flex-col gap-4 border-b border-border p-5">
-        <FilterTabs
-          label="Product status"
-          value={status}
-          onChange={setStatus}
-          options={[
-            { value: 'all', label: 'All', count: products.length },
-            { value: 'published', label: 'Published', count: count('published') },
-            { value: 'draft', label: 'Drafts', count: count('draft') },
-            { value: 'archived', label: 'Archived', count: count('archived') },
-          ]}
-        />
-        <div className="grid gap-3 md:grid-cols-3">
-          <SearchBox label="Search" value={query} onChange={setQuery} placeholder="Name or SKU" />
-          <SelectField
-            label="Collection"
-            placeholder="All collections"
-            value={collectionId}
-            onChange={(event) => setCollectionId(event.target.value)}
-            options={collections.map((item) => ({ value: item.id, label: item.name }))}
-          />
-          <SelectField
-            label="Product type"
-            placeholder="All types"
-            value={type}
-            onChange={(event) => setType(event.target.value as FulfilmentType | '')}
-            options={Object.entries(FULFILMENT_LABELS).map(([value, label]) => ({ value, label }))}
-          />
-        </div>
-      </div>
-      {visible.length === 0 ? (
-        <EmptyState title="No products match">Change the search or filters.</EmptyState>
-      ) : (
-        <Table caption="Products" minWidth="52rem">
-          <thead>
-            <tr>
-              <Th>Product</Th>
-              <Th>Collection</Th>
-              <Th>Type</Th>
-              <Th>Price</Th>
-              <Th>Stock</Th>
-              <Th>Status</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((product) => (
-              <tr key={product.id} className="hover:bg-surface-muted/30">
-                <Td>
+    <div className="flex flex-col gap-6">
+      <StageCards<Filter>
+        label="Show products"
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { value: 'all', label: 'All products', hint: 'Everything in the catalogue', icon: Layers, count: products.length },
+          { value: 'published', label: 'Published', hint: 'Customers can see these', icon: CircleCheck, count: count('published') },
+          {
+            value: 'soldout',
+            label: 'Sold out',
+            hint: 'A choice has no stock',
+            icon: PackageX,
+            count: count('soldout'),
+            alert: count('soldout') > 0,
+          },
+          { value: 'draft', label: 'Drafts', hint: 'Only you see these', icon: PencilLine, count: count('draft') },
+          { value: 'archived', label: 'Archived', hint: 'Removed from the shop', icon: Archive, count: count('archived') },
+        ]}
+      />
+
+      <ListCard
+        label="Product list"
+        search={{ label: 'Search products', value: query, onChange: setQuery, placeholder: 'Name or SKU' }}
+        sort={{
+          value: sort,
+          onChange: setSort,
+          options: [
+            { value: 'name', label: 'Name A to Z' },
+            { value: 'cheapest', label: 'Lowest price' },
+            { value: 'dearest', label: 'Highest price' },
+          ],
+        }}
+        filterCount={extraFilters}
+        filters={
+          <>
+            <SelectField
+              label="Collection"
+              placeholder="All collections"
+              value={collectionId}
+              onChange={(event) => setCollectionId(event.target.value)}
+              options={collections.map((item) => ({ value: item.id, label: item.name }))}
+            />
+            <SelectField
+              label="Product type"
+              placeholder="All types"
+              value={type}
+              onChange={(event) => setType(event.target.value as FulfilmentType | '')}
+              options={Object.entries(FULFILMENT_LABELS).map(([value, label]) => ({ value, label }))}
+            />
+          </>
+        }
+        summary={
+          <>
+            Showing <strong className="text-text">{plural(visible.length, 'product')}</strong>
+          </>
+        }
+        onClear={
+          query || extraFilters > 0 || filter !== 'all'
+            ? () => {
+                setQuery('');
+                setCollectionId('');
+                setType('');
+                setFilter('all');
+              }
+            : undefined
+        }
+      >
+        {visible.length === 0 ? (
+          <EmptyState title="No products match">Try another card, or clear the search and filters.</EmptyState>
+        ) : (
+          <Records
+            caption="Products"
+            rows={visible}
+            rowKey={(product) => product.id}
+            minWidth="56rem"
+            columns={[
+              {
+                header: 'Product',
+                cell: (product) => (
                   <div className="flex items-center gap-3">
-                    <Thumb name={product.name} size="sm" />
-                    <div>
+                    <Thumb name={product.name} />
+                    <div className="min-w-0">
                       <Link href={routes.product(product.id)} className="font-semibold text-brand hover:underline">
                         {product.name}
                       </Link>
-                      {product.isFeatured && <p className="text-xs text-text-muted">Featured</p>}
+                      <p className="text-xs text-text-muted">
+                        {collectionName[product.collectionId] ?? 'No collection'}
+                        {product.isFeatured && ' · Featured'}
+                      </p>
                     </div>
                   </div>
-                </Td>
-                <Td>{collectionName[product.collectionId] ?? 'None'}</Td>
-                <Td>{FULFILMENT_LABELS[product.fulfilmentType]}</Td>
-                <Td className="tabular-nums">{priceText(product)}</Td>
-                <Td>{stockText(product)}</Td>
-                <Td>
+                ),
+              },
+              { header: 'Type', cell: (product) => FULFILMENT_LABELS[product.fulfilmentType] },
+              {
+                header: 'Price',
+                align: 'right',
+                cell: (product) => (
+                  <>
+                    <span className="font-semibold">{priceText(product)}</span>
+                    {product.variants.length > 1 && (
+                      <p className="text-xs text-text-muted">{product.variants.length} choices</p>
+                    )}
+                  </>
+                ),
+              },
+              {
+                header: 'Stock',
+                cell: (product) => {
+                  const empty = soldOutCount(product);
+                  return (
+                    <>
+                      {stockText(product)}
+                      {empty > 0 && (
+                        <p className="text-xs font-semibold text-danger">{plural(empty, 'choice')} sold out</p>
+                      )}
+                    </>
+                  );
+                },
+              },
+              {
+                header: 'Status',
+                cell: (product) => (
                   <StatusBadge tone={PRODUCT_STATUS[product.status].tone}>{PRODUCT_STATUS[product.status].label}</StatusBadge>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
-    </Panel>
+                ),
+              },
+              {
+                header: 'Edit',
+                action: true,
+                cell: (product) => (
+                  <Link href={routes.product(product.id)} className={buttonClass('secondary', 'whitespace-nowrap')}>
+                    Edit<span className="sr-only"> {product.name}</span>
+                  </Link>
+                ),
+              },
+            ]}
+          />
+        )}
+      </ListCard>
+    </div>
   );
 }

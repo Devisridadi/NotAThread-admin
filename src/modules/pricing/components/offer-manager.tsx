@@ -1,17 +1,18 @@
 'use client';
 
-import { Plus } from 'lucide-react';
+import { CalendarClock, CircleCheck, History, PauseCircle, Plus, Tags } from 'lucide-react';
 import { useState } from 'react';
-import { formatDate, formatInr, parseRupees, toRupeeInput } from '@/shared/lib/format';
+import { formatDate, formatInr, parseRupees, plural, toRupeeInput } from '@/shared/lib/format';
 import { previewSubmit, text } from '@/shared/lib/preview-submit';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { EmptyState } from '@/shared/ui/empty-state';
-import { FilterTabs } from '@/shared/ui/filter-tabs';
 import { Flash, useFlash } from '@/shared/ui/flash';
 import { CheckboxField, type Choice, SelectField, TextField } from '@/shared/ui/form-field';
+import { ListCard } from '@/shared/ui/list-card';
 import { Panel } from '@/shared/ui/panel';
+import { Records } from '@/shared/ui/records';
+import { StageCards } from '@/shared/ui/stage-cards';
 import { StatusBadge, type BadgeTone } from '@/shared/ui/status-badge';
-import { Table, Td, Th } from '@/shared/ui/table';
 import type { Promotion, PromotionKind } from '../services/pricing.service';
 
 const KIND: Record<PromotionKind, string> = {
@@ -55,6 +56,7 @@ interface OfferManagerProps {
 export function OfferManager({ promotions: initial, collections }: OfferManagerProps) {
   const [promos, setPromos] = useState(initial);
   const [filter, setFilter] = useState<'all' | State>('all');
+  const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [kind, setKind] = useState<PromotionKind>('coupon');
   const [discountType, setDiscountType] = useState<Promotion['discountType']>('fixed');
@@ -63,7 +65,12 @@ export function OfferManager({ promotions: initial, collections }: OfferManagerP
   const [now] = useState(() => new Date().toISOString());
 
   const current = editing && editing !== 'new' ? (promos.find((item) => item.id === editing) ?? null) : null;
-  const visible = promos.filter((item) => filter === 'all' || stateOf(item, now) === filter);
+  const count = (state: State) => promos.filter((item) => stateOf(item, now) === state).length;
+  const visible = promos.filter((item) => {
+    if (filter !== 'all' && stateOf(item, now) !== filter) return false;
+    const q = query.trim().toLowerCase();
+    return !q || `${item.name} ${item.code ?? ''} ${KIND[item.kind]}`.toLowerCase().includes(q);
+  });
 
   const open = (id: string | 'new') => {
     const promo = promos.find((item) => item.id === id);
@@ -76,107 +83,19 @@ export function OfferManager({ promotions: initial, collections }: OfferManagerP
 
   return (
     <div className="flex flex-col gap-6">
+      <StageCards<'all' | State>
+        label="Show offers by state"
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { value: 'all', label: 'All offers', hint: 'Every offer', icon: Tags, count: promos.length },
+          { value: 'live', label: 'Live', hint: 'Working now', icon: CircleCheck, count: count('live') },
+          { value: 'scheduled', label: 'Scheduled', hint: 'Starts later', icon: CalendarClock, count: count('scheduled') },
+          { value: 'paused', label: 'Paused', hint: 'Turned off by you', icon: PauseCircle, count: count('paused') },
+          { value: 'ended', label: 'Ended', hint: 'Date or uses finished', icon: History, count: count('ended') },
+        ]}
+      />
       <Flash message={flash} />
-      <Panel
-        flush
-        actions={
-          <button type="button" className={buttonClass('primary')} onClick={() => open('new')}>
-            <Plus aria-hidden className="size-4" />
-            New offer
-          </button>
-        }
-        title="Offers"
-        description="Automatic discounts apply first. One coupon per order, on what is left."
-      >
-        <div className="border-b border-border p-5">
-          <FilterTabs
-            label="Offer state"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: 'all', label: 'All', count: promos.length },
-              ...(['live', 'scheduled', 'paused', 'ended'] as const).map((value) => ({
-                value,
-                label: STATE[value].label,
-                count: promos.filter((item) => stateOf(item, now) === value).length,
-              })),
-            ]}
-          />
-        </div>
-        {visible.length === 0 ? (
-          <EmptyState title="No offers here" />
-        ) : (
-          <Table caption="Offers and promotions" minWidth="56rem">
-            <thead>
-              <tr>
-                <Th>Offer</Th>
-                <Th>Gives</Th>
-                <Th>Dates</Th>
-                <Th className="text-right">Used</Th>
-                <Th>Shown on</Th>
-                <Th>State</Th>
-                <Th>
-                  <span className="sr-only">Actions</span>
-                </Th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((promo) => {
-                const state = stateOf(promo, now);
-                return (
-                  <tr key={promo.id}>
-                    <Td>
-                      <span className="font-semibold">{promo.name}</span>
-                      <p className="text-xs text-text-muted">
-                        {KIND[promo.kind]}
-                        {promo.code && (
-                          <>
-                            {' · '}
-                            <code className="font-mono">{promo.code}</code>
-                          </>
-                        )}
-                      </p>
-                    </Td>
-                    <Td>
-                      {valueText(promo)}
-                      {promo.minOrderPaise > 0 && <p className="text-xs text-text-muted">Orders from {formatInr(promo.minOrderPaise)}</p>}
-                    </Td>
-                    <Td className="whitespace-nowrap">
-                      {formatDate(promo.startsAt)}
-                      <p className="text-xs text-text-muted">{promo.endsAt ? `to ${formatDate(promo.endsAt)}` : 'No end date'}</p>
-                    </Td>
-                    <Td className="text-right tabular-nums">
-                      {promo.usedCount}
-                      {promo.usageLimit !== null && ` / ${promo.usageLimit}`}
-                    </Td>
-                    <Td>{[promo.showOnLanding && 'Landing', promo.showOnHome && 'Home'].filter(Boolean).join(', ') || 'Not shown'}</Td>
-                    <Td>
-                      <StatusBadge tone={STATE[state].tone}>{STATE[state].label}</StatusBadge>
-                    </Td>
-                    <Td className="whitespace-nowrap text-right">
-                      <button type="button" className={buttonClass('quiet')} onClick={() => open(promo.id)}>
-                        Edit<span className="sr-only"> {promo.name}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={buttonClass('quiet')}
-                        onClick={() => {
-                          setPromos((list) => list.map((item) => (item.id === promo.id ? { ...item, isActive: !item.isActive } : item)));
-                          showFlash(`${promo.name} ${promo.isActive ? 'paused' : 'turned on'}`);
-                        }}
-                      >
-                        {promo.isActive ? 'Pause' : 'Turn on'}
-                        <span className="sr-only"> {promo.name}</span>
-                      </button>
-                    </Td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Table>
-        )}
-      </Panel>
-
       {editing && (
         <div id="offer-form" className="scroll-mt-4">
           <Panel title={current ? `Edit ${current.name}` : 'New offer'}>
@@ -367,6 +286,119 @@ export function OfferManager({ promotions: initial, collections }: OfferManagerP
           </Panel>
         </div>
       )}
+      <ListCard
+        label="Offers"
+        search={{ label: 'Search offers', value: query, onChange: setQuery, placeholder: 'Name, code or kind' }}
+        actions={
+          <button type="button" className={buttonClass('primary', 'whitespace-nowrap')} onClick={() => open('new')}>
+            <Plus aria-hidden className="size-4" />
+            New offer
+          </button>
+        }
+        summary={
+          <>
+            Showing <strong className="text-text">{plural(visible.length, 'offer')}</strong>. Automatic discounts apply first,
+            then one coupon per order.
+          </>
+        }
+        onClear={
+          query || filter !== 'all'
+            ? () => {
+                setQuery('');
+                setFilter('all');
+              }
+            : undefined
+        }
+      >
+        {visible.length === 0 ? (
+          <EmptyState title="No offers here">Try another card, or clear the search.</EmptyState>
+        ) : (
+          <Records
+            caption="Offers and promotions"
+            rows={visible}
+            rowKey={(promo) => promo.id}
+            minWidth="58rem"
+            columns={[
+              {
+                header: 'Offer',
+                cell: (promo) => (
+                  <>
+                    <span className="font-semibold">{promo.name}</span>
+                    <p className="text-xs text-text-muted">
+                      {KIND[promo.kind]}
+                      {promo.code && (
+                        <>
+                          {' · '}
+                          <code className="font-mono font-semibold text-brand">{promo.code}</code>
+                        </>
+                      )}
+                    </p>
+                  </>
+                ),
+              },
+              {
+                header: 'Gives',
+                cell: (promo) => (
+                  <>
+                    <span className="font-semibold">{valueText(promo)}</span>
+                    {promo.minOrderPaise > 0 && <p className="text-xs text-text-muted">Orders from {formatInr(promo.minOrderPaise)}</p>}
+                  </>
+                ),
+              },
+              {
+                header: 'Dates',
+                cell: (promo) => (
+                  <>
+                    <span className="whitespace-nowrap">{formatDate(promo.startsAt)}</span>
+                    <p className="whitespace-nowrap text-xs text-text-muted">
+                      {promo.endsAt ? `to ${formatDate(promo.endsAt)}` : 'No end date'}
+                    </p>
+                  </>
+                ),
+              },
+              {
+                header: 'Used',
+                align: 'right',
+                cell: (promo) => `${promo.usedCount}${promo.usageLimit !== null ? ` of ${promo.usageLimit}` : ''}`,
+              },
+              {
+                header: 'Shown on',
+                cell: (promo) =>
+                  [promo.showOnLanding && 'Landing', promo.showOnHome && 'Home'].filter(Boolean).join(', ') || 'Not shown',
+              },
+              {
+                header: 'State',
+                cell: (promo) => {
+                  const state = stateOf(promo, now);
+                  return <StatusBadge tone={STATE[state].tone}>{STATE[state].label}</StatusBadge>;
+                },
+              },
+              {
+                header: 'Change',
+                action: true,
+                cell: (promo) => (
+                  <>
+                    <button type="button" className={buttonClass('secondary')} onClick={() => open(promo.id)}>
+                      Edit<span className="sr-only"> {promo.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={buttonClass('quiet')}
+                      onClick={() => {
+                        setPromos((list) => list.map((item) => (item.id === promo.id ? { ...item, isActive: !item.isActive } : item)));
+                        showFlash(`${promo.name} ${promo.isActive ? 'paused' : 'turned on'}`);
+                      }}
+                    >
+                      {promo.isActive ? 'Pause' : 'Turn on'}
+                      <span className="sr-only"> {promo.name}</span>
+                    </button>
+                  </>
+                ),
+              },
+            ]}
+          />
+        )}
+      </ListCard>
     </div>
   );
 }

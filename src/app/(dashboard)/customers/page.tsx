@@ -10,12 +10,13 @@ export const metadata: Metadata = { title: 'Customers' };
 export default async function AdminCustomersPage() {
   const [customers, orders, requests] = await Promise.all([getCustomers(), getOrders(), getRequests()]);
   const stats: Record<string, CustomerStats> = {};
-  const entry = (id: string) => (stats[id] ??= { orders: 0, spentPaise: 0, requests: 0 });
+  const entry = (id: string) => (stats[id] ??= { orders: 0, spentPaise: 0, duePaise: 0, requests: 0 });
   for (const order of orders) {
     if (order.status === 'cancelled') continue;
     const own = entry(order.userId);
     own.orders += 1;
     own.spentPaise += order.paidPaise - order.refundedPaise;
+    own.duePaise += order.balancePaise;
   }
   for (const request of requests) entry(request.userId).requests += 1;
 

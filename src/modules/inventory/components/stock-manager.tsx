@@ -1,17 +1,18 @@
 'use client';
 
-import { useState } from 'react';
-import { formatDateTime, nowIso } from '@/shared/lib/format';
+import { CircleCheck, Layers, PackageX, TriangleAlert } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { formatDateTime, nowIso, plural } from '@/shared/lib/format';
 import { previewSubmit, text } from '@/shared/lib/preview-submit';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { EmptyState } from '@/shared/ui/empty-state';
-import { FilterTabs } from '@/shared/ui/filter-tabs';
 import { Flash, useFlash } from '@/shared/ui/flash';
 import { CheckboxField, SelectField, TextField } from '@/shared/ui/form-field';
+import { ListCard } from '@/shared/ui/list-card';
 import { Panel } from '@/shared/ui/panel';
-import { SearchBox } from '@/shared/ui/search-box';
+import { Records } from '@/shared/ui/records';
+import { StageCards } from '@/shared/ui/stage-cards';
 import { StatusBadge } from '@/shared/ui/status-badge';
-import { Table, Td, Th } from '@/shared/ui/table';
 import type { MadeToOrderRow, StockMove, StockRow } from '../services/inventory.service';
 
 const MOVE_LABEL: Record<StockMove['kind'], string> = {
@@ -22,12 +23,15 @@ const MOVE_LABEL: Record<StockMove['kind'], string> = {
   cancelled_order: 'Order cancelled',
 };
 
-type Level = 'all' | 'low' | 'out';
+type Level = 'ok' | 'low' | 'out';
+type Filter = 'all' | Level;
+type Sort = 'urgent' | 'name' | 'most';
 
-function level(row: StockRow): 'ok' | 'low' | 'out' {
-  const available = row.onHand - row.reserved;
-  if (available <= 0) return 'out';
-  return available <= row.lowAt ? 'low' : 'ok';
+const available = (row: StockRow) => Math.max(row.onHand - row.reserved, 0);
+
+function level(row: StockRow): Level {
+  if (available(row) === 0) return 'out';
+  return available(row) <= row.lowAt ? 'low' : 'ok';
 }
 
 interface StockManagerProps {
@@ -40,93 +44,87 @@ export function StockManager({ rows: initialRows, moves: initialMoves, madeToOrd
   const [rows, setRows] = useState(initialRows);
   const [moves, setMoves] = useState(initialMoves);
   const [mto, setMto] = useState(initialMto);
-  const [filter, setFilter] = useState<Level>('all');
+  const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<Sort>('urgent');
   const [adjusting, setAdjusting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [flash, showFlash] = useFlash();
+  const formRef = useRef<HTMLFormElement>(null);
 
-  const visible = rows.filter((row) => {
-    if (filter !== 'all' && level(row) !== filter) return false;
-    const q = query.trim().toLowerCase();
-    return !q || `${row.productName} ${row.variantLabel} ${row.sku}`.toLowerCase().includes(q);
-  });
+  // Bring the adjustment form into view: the chosen row may be far down the list.
+  useEffect(() => {
+    if (!adjusting) return;
+    formRef.current?.scrollIntoView({ block: 'center' });
+    formRef.current?.querySelector('select')?.focus({ preventScroll: true });
+  }, [adjusting]);
+
+  const count = (key: Level) => rows.filter((row) => level(row) === key).length;
+  const visible = rows
+    .filter((row) => {
+      if (filter !== 'all' && level(row) !== filter) return false;
+      const q = query.trim().toLowerCase();
+      return !q || `${row.productName} ${row.variantLabel} ${row.sku}`.toLowerCase().includes(q);
+    })
+    .sort((a, b) => {
+      if (sort === 'name') return a.productName.localeCompare(b.productName);
+      if (sort === 'most') return available(b) - available(a);
+      return available(a) - a.lowAt - (available(b) - b.lowAt);
+    });
   const current = rows.find((row) => row.sku === adjusting) ?? null;
+  const productOf = (sku: string) => rows.find((row) => row.sku === sku);
 
   return (
     <div className="flex flex-col gap-6">
+      <StageCards<Filter>
+        label="Show stock by level"
+        value={filter}
+        onChange={setFilter}
+        options={[
+          {
+            value: 'all',
+            label: 'All choices',
+            hint: `${rows.reduce((sum, row) => sum + row.onHand, 0)} pieces on hand`,
+            icon: Layers,
+            count: rows.length,
+          },
+          { value: 'ok', label: 'In stock', hint: 'Enough for now', icon: CircleCheck, count: count('ok') },
+          { value: 'low', label: 'Running low', hint: 'Make more soon', icon: TriangleAlert, count: count('low') },
+          { value: 'out', label: 'Out of stock', hint: 'Customers cannot buy', icon: PackageX, count: count('out'), alert: count('out') > 0 },
+        ]}
+      />
       <Flash message={flash} />
-      <Panel title="Ready-made stock" description="Available = on hand minus what open orders hold." flush>
-        <div className="flex flex-col gap-4 border-b border-border p-5 md:flex-row md:items-end md:justify-between">
-          <SearchBox label="Search stock" value={query} onChange={setQuery} placeholder="Product or SKU" className="md:w-80" />
-          <FilterTabs
-            label="Stock level"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: 'all', label: 'All', count: rows.length },
-              { value: 'low', label: 'Low', count: rows.filter((row) => level(row) === 'low').length },
-              { value: 'out', label: 'Out', count: rows.filter((row) => level(row) === 'out').length },
-            ]}
-          />
-        </div>
-        {visible.length === 0 ? (
-          <EmptyState title="Nothing at this level" />
-        ) : (
-          <Table caption="Stock levels" minWidth="48rem">
-            <thead>
-              <tr>
-                <Th>Product</Th>
-                <Th>SKU</Th>
-                <Th className="text-right">On hand</Th>
-                <Th className="text-right">Held</Th>
-                <Th className="text-right">Available</Th>
-                <Th>Level</Th>
-                <Th>
-                  <span className="sr-only">Actions</span>
-                </Th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((row) => {
-                const state = level(row);
-                return (
-                  <tr key={row.sku}>
-                    <Td>
-                      <span className="font-semibold">{row.productName}</span>
-                      <p className="text-xs text-text-muted">{row.variantLabel}</p>
-                    </Td>
-                    <Td className="font-mono text-xs">{row.sku}</Td>
-                    <Td className="text-right tabular-nums">{row.onHand}</Td>
-                    <Td className="text-right tabular-nums">{row.reserved}</Td>
-                    <Td className="text-right font-semibold tabular-nums">{Math.max(row.onHand - row.reserved, 0)}</Td>
-                    <Td>
-                      <StatusBadge tone={state === 'ok' ? 'success' : state === 'low' ? 'warning' : 'danger'}>
-                        {state === 'ok' ? 'In stock' : state === 'low' ? `Low (≤ ${row.lowAt})` : 'Out of stock'}
-                      </StatusBadge>
-                    </Td>
-                    <Td className="text-right">
-                      <button
-                        type="button"
-                        className={buttonClass('secondary')}
-                        aria-expanded={adjusting === row.sku}
-                        aria-controls="stock-adjust"
-                        onClick={() => {
-                          setAdjusting(adjusting === row.sku ? null : row.sku);
-                          setError(null);
-                        }}
-                      >
-                        Adjust<span className="sr-only"> {row.productName} {row.variantLabel}</span>
-                      </button>
-                    </Td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Table>
-        )}
+
+      <ListCard
+        label="Ready-made stock"
+        search={{ label: 'Search stock', value: query, onChange: setQuery, placeholder: 'Product, colour or SKU' }}
+        sort={{
+          value: sort,
+          onChange: setSort,
+          options: [
+            { value: 'urgent', label: 'Most urgent first' },
+            { value: 'name', label: 'Name A to Z' },
+            { value: 'most', label: 'Most available' },
+          ],
+        }}
+        summary={
+          <>
+            Showing <strong className="text-text">{plural(visible.length, 'choice')}</strong>. Available = on hand minus
+            what open orders hold.
+          </>
+        }
+        onClear={
+          query || filter !== 'all'
+            ? () => {
+                setQuery('');
+                setFilter('all');
+              }
+            : undefined
+        }
+      >
         {current && (
           <form
+            ref={formRef}
             id="stock-adjust"
             {...previewSubmit((data) => {
               const change = Number(text(data, 'change'));
@@ -143,7 +141,7 @@ export function StockManager({ rows: initialRows, moves: initialMoves, madeToOrd
               showFlash(`${current.productName} (${current.variantLabel}) is now ${current.onHand + change} on hand`);
             })}
             noValidate
-            className="grid gap-3 border-t border-border bg-surface-muted/40 p-5 md:grid-cols-4"
+            className="grid gap-3 border-b border-border bg-surface-muted/40 p-4 sm:p-5 md:grid-cols-4"
           >
             <p className="font-semibold md:col-span-4">
               Adjust {current.productName}, {current.variantLabel} (now {current.onHand} on hand)
@@ -169,58 +167,137 @@ export function StockManager({ rows: initialRows, moves: initialMoves, madeToOrd
             </div>
           </form>
         )}
-      </Panel>
+        {visible.length === 0 ? (
+          <EmptyState title="Nothing at this level">Try another card, or clear the search.</EmptyState>
+        ) : (
+          <Records
+            caption="Stock levels"
+            rows={visible}
+            rowKey={(row) => row.sku}
+            minWidth="52rem"
+            columns={[
+              {
+                header: 'Product',
+                cell: (row) => (
+                  <>
+                    <span className="font-semibold">{row.productName}</span>
+                    <p className="text-xs text-text-muted">
+                      {row.variantLabel} · <span className="font-mono">{row.sku}</span>
+                    </p>
+                  </>
+                ),
+              },
+              { header: 'On hand', align: 'right', cell: (row) => row.onHand },
+              { header: 'Held for orders', align: 'right', cell: (row) => row.reserved },
+              {
+                header: 'Available',
+                align: 'right',
+                cell: (row) => <span className="text-lg font-semibold tabular-nums">{available(row)}</span>,
+              },
+              {
+                header: 'Level',
+                cell: (row) => {
+                  const state = level(row);
+                  return (
+                    <StatusBadge tone={state === 'ok' ? 'success' : state === 'low' ? 'warning' : 'danger'}>
+                      {state === 'ok' ? 'In stock' : state === 'low' ? `Low (${row.lowAt} or fewer)` : 'Out of stock'}
+                    </StatusBadge>
+                  );
+                },
+              },
+              {
+                header: 'Adjust',
+                action: true,
+                cell: (row) => (
+                  <button
+                    type="button"
+                    className={buttonClass('secondary')}
+                    aria-expanded={adjusting === row.sku}
+                    onClick={() => {
+                      setAdjusting(adjusting === row.sku ? null : row.sku);
+                      setError(null);
+                    }}
+                  >
+                    Adjust
+                    <span className="sr-only">
+                      {' '}
+                      {row.productName} {row.variantLabel}
+                    </span>
+                  </button>
+                ),
+              },
+            ]}
+          />
+        )}
+      </ListCard>
 
-      <Panel title="Made-to-order availability" description="Pause a product when the workshop is full. Customers see it as unavailable.">
-        <ul className="divide-y divide-border">
-          {mto.map((row) => (
-            <li key={row.productId} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div>
-                <p className="font-semibold">{row.productName}</p>
-                <p className="text-sm text-text-muted">
-                  {row.leadTimeDays} days to make · {row.openOrders} open orders
-                </p>
-              </div>
-              <CheckboxField
-                label="Taking new orders"
-                checked={row.accepting}
-                onChange={(event) => {
-                  const accepting = event.target.checked;
-                  setMto((list) => list.map((item) => (item.productId === row.productId ? { ...item, accepting } : item)));
-                  showFlash(`${row.productName} ${accepting ? 'is taking orders again' : 'is paused'}`);
-                }}
-              />
-            </li>
-          ))}
-        </ul>
-      </Panel>
-
-      <Panel title="Stock history" flush>
-        <Table caption="Stock changes" minWidth="40rem">
-          <thead>
-            <tr>
-              <Th>When</Th>
-              <Th>SKU</Th>
-              <Th>Type</Th>
-              <Th className="text-right">Change</Th>
-              <Th>Reason</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {moves.map((move) => (
-              <tr key={move.id}>
-                <Td className="whitespace-nowrap">{formatDateTime(move.at)}</Td>
-                <Td className="font-mono text-xs">{move.sku}</Td>
-                <Td>{MOVE_LABEL[move.kind]}</Td>
-                <Td className={`text-right font-semibold tabular-nums ${move.change > 0 ? 'text-success' : 'text-danger'}`}>
-                  {move.change > 0 ? `+${move.change}` : move.change}
-                </Td>
-                <Td>{move.reason}</Td>
-              </tr>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <Panel title="Made-to-order availability" description="Pause a product when the workshop is full. Customers see it as unavailable.">
+          <ul className="divide-y divide-border">
+            {mto.map((row) => (
+              <li key={row.productId} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="font-semibold">{row.productName}</p>
+                  <p className="text-sm text-text-muted">
+                    {row.leadTimeDays} days to make · {plural(row.openOrders, 'open order')}
+                  </p>
+                </div>
+                <CheckboxField
+                  label="Taking new orders"
+                  checked={row.accepting}
+                  onChange={(event) => {
+                    const accepting = event.target.checked;
+                    setMto((list) => list.map((item) => (item.productId === row.productId ? { ...item, accepting } : item)));
+                    showFlash(`${row.productName} ${accepting ? 'is taking orders again' : 'is paused'}`);
+                  }}
+                />
+              </li>
             ))}
-          </tbody>
-        </Table>
-      </Panel>
+          </ul>
+        </Panel>
+
+        <Panel title="Stock history" description="Every change with its reason." flush>
+          <Records
+            caption="Stock changes"
+            rows={moves}
+            rowKey={(move) => move.id}
+            minWidth="34rem"
+            columns={[
+              {
+                header: 'Product',
+                cell: (move) => {
+                  const row = productOf(move.sku);
+                  return (
+                    <>
+                      <span className="font-semibold">{row?.productName ?? move.sku}</span>
+                      <p className="text-xs text-text-muted">{row?.variantLabel}</p>
+                    </>
+                  );
+                },
+              },
+              {
+                header: 'Change',
+                align: 'right',
+                cell: (move) => (
+                  <span className={`font-semibold ${move.change > 0 ? 'text-success' : 'text-danger'}`}>
+                    {move.change > 0 ? `+${move.change}` : move.change}
+                  </span>
+                ),
+              },
+              {
+                header: 'Why',
+                cell: (move) => (
+                  <>
+                    {MOVE_LABEL[move.kind]}
+                    <p className="text-xs text-text-muted">{move.reason}</p>
+                  </>
+                ),
+              },
+              { header: 'When', cell: (move) => formatDateTime(move.at) },
+            ]}
+          />
+        </Panel>
+      </div>
     </div>
   );
 }

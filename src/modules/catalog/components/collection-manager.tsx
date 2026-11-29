@@ -1,14 +1,16 @@
 'use client';
 
 import type { Collection, Subcategory } from '@nat/contracts/entities';
-import { ArrowDown, ArrowUp, Eye, EyeOff, Plus } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, FolderTree, Layers, Package, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { plural } from '@/shared/lib/format';
 import { previewSubmit, text } from '@/shared/lib/preview-submit';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { Flash, useFlash } from '@/shared/ui/flash';
 import { TextAreaField, TextField } from '@/shared/ui/form-field';
 import { Panel } from '@/shared/ui/panel';
 import { StatusBadge } from '@/shared/ui/status-badge';
+import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
 
 const ICON_BUTTON =
   'inline-flex size-11 items-center justify-center rounded-full border border-border text-brand hover:bg-surface-muted disabled:opacity-40';
@@ -42,17 +44,26 @@ export function CollectionManager({ collections: initial, subcategories: initial
   const patchSub = (id: string, patch: Partial<Subcategory>) =>
     setSubs((list) => list.map((item) => (item.id === id ? { ...item, ...patch } : item)));
 
+  const shown = collections.filter((item) => item.isVisible).length;
+  const hiddenSubs = subs.filter((item) => !item.isVisible).length;
+  const products = Object.values(productCounts).reduce((sum, value) => sum + value, 0);
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
+      <SummaryCards>
+        <SummaryCard icon={Layers} label="Collections shown" value={`${shown} of ${collections.length}`} note="In this order on the site" />
+        <SummaryCard icon={FolderTree} label="Subcategories" value={subs.length} note={hiddenSubs ? `${hiddenSubs} hidden` : 'All shown'} />
+        <SummaryCard icon={Package} label="Products" value={products} note="Across every collection" />
+      </SummaryCards>
       <Flash message={flash} />
-      <ol className="flex flex-col gap-4">
+      <ol className="grid items-start gap-4 2xl:grid-cols-2">
         {collections.map((collection, index) => {
           const own = subs.filter((item) => item.collectionId === collection.id);
           return (
             <li key={collection.id}>
               <Panel
                 title={`${index + 1}. ${collection.name}`}
-                description={`${productCounts[collection.id] ?? 0} products · /collections/${collection.slug}`}
+                description={`${plural(productCounts[collection.id] ?? 0, 'product')} · /collections/${collection.slug}`}
                 actions={
                   <>
                     <StatusBadge tone={collection.isVisible ? 'success' : 'neutral'}>

@@ -1,14 +1,15 @@
 'use client';
 
 import type { LandingSectionKey } from '@nat/contracts/content/landing';
+import { Heading, Home, Image as ImageIcon, ListOrdered } from 'lucide-react';
 import { useState } from 'react';
 import { formatDateTime, nowIso } from '@/shared/lib/format';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
-import { FilterTabs } from '@/shared/ui/filter-tabs';
 import { Flash, useFlash } from '@/shared/ui/flash';
 import { CheckboxField, type Choice, TextAreaField, TextField } from '@/shared/ui/form-field';
 import { Panel } from '@/shared/ui/panel';
+import { StageCards } from '@/shared/ui/stage-cards';
 import type { ContentDraft } from '../services/content.service';
 import { OrderedPicker } from './ordered-picker';
 
@@ -68,7 +69,12 @@ export function ContentEditor({ draft: initial, products, collections, offers, r
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4">
+      {/* Publishing stays in reach while editing further down. */}
+      <div
+        className={`z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-surface p-4 shadow-sm sm:sticky sm:top-3 ${
+          dirty ? 'border-warning' : 'border-border'
+        }`}
+      >
         <p className="text-sm">
           {dirty ? (
             <strong className="text-warning">Unpublished changes</strong>
@@ -115,15 +121,15 @@ export function ContentEditor({ draft: initial, products, collections, offers, r
         </ul>
       )}
 
-      <FilterTabs
-        label="Content area"
+      <StageCards<Tab>
+        label="Choose what to edit"
         value={tab}
         onChange={setTab}
         options={[
-          { value: 'hero', label: 'Landing hero' },
-          { value: 'sections', label: 'Section headings' },
-          { value: 'featured', label: 'Landing picks' },
-          { value: 'home', label: 'Customer home' },
+          { value: 'hero', label: 'Landing hero', hint: 'Tagline, button and highlights', icon: ImageIcon },
+          { value: 'sections', label: 'Section headings', hint: 'Titles down the landing page', icon: Heading },
+          { value: 'featured', label: 'Landing picks', hint: 'Which items show, in order', icon: ListOrdered },
+          { value: 'home', label: 'Customer home', hint: 'Welcome, banner and picks', icon: Home },
         ]}
       />
 

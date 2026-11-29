@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getRequest, RequestWorkspace } from '@/modules/requests';
+import { todayInput } from '@/shared/lib/format';
 import { routes } from '@/shared/lib/routes';
 import { BackLink } from '@/shared/ui/back-link';
 import { Page } from '@/shared/ui/page';
@@ -19,7 +20,7 @@ export default async function AdminCustomOrderPage({ params }: Props) {
   return (
     <Page title={`Request ${request.ref}`} back={<BackLink href={routes.section('custom-orders')}>Custom orders</BackLink>}>
       <PreviewNotice />
-      <RequestWorkspace request={request} />
+      <RequestWorkspace request={request} today={todayInput()} />
     </Page>
   );
 }

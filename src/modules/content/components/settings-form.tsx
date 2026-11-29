@@ -1,11 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { Bell, Boxes, MapPin, Phone } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { previewSubmit, text } from '@/shared/lib/preview-submit';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { Flash, useFlash } from '@/shared/ui/flash';
 import { CheckboxField, TextField } from '@/shared/ui/form-field';
 import { Panel } from '@/shared/ui/panel';
+import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
 import type { StoreSettings } from '../services/content.service';
 
 type Errors = Partial<Record<'whatsapp' | 'phone' | 'email' | 'instagram' | 'notify' | 'lowStock', string>>;
@@ -22,12 +24,39 @@ function toE164(value: string): string | null | 'invalid' {
 
 const local = (e164: string | null) => (e164 ? e164.replace(/^\+91/, '') : '');
 
-export function SettingsForm({ settings: initial }: { settings: StoreSettings }) {
+interface SettingsFormProps {
+  settings: StoreSettings;
+  /** The admin account panel, composed by the page from the identity module. */
+  account: ReactNode;
+}
+
+export function SettingsForm({ settings: initial, account }: SettingsFormProps) {
   const [settings, setSettings] = useState(initial);
   const [errors, setErrors] = useState<Errors>({});
   const [flash, showFlash] = useFlash();
 
+  const channels = [settings.whatsappE164, settings.phoneE164, settings.email, settings.instagramUrl].filter(Boolean).length;
+  const alerts = Object.values(settings.alerts).filter(Boolean).length;
+
   return (
+    <div className="flex flex-col gap-6">
+      <SummaryCards>
+        <SummaryCard
+          icon={Phone}
+          label="Contact channels set"
+          value={`${channels} of 4`}
+          note={channels === 0 ? <span className="font-semibold text-warning">Customers cannot reach you yet</span> : 'Shown on the site'}
+        />
+        <SummaryCard icon={Bell} label="Email alerts on" value={`${alerts} of 4`} note={settings.adminNotifyEmail ?? 'Address not set here'} />
+        <SummaryCard icon={MapPin} label="Service areas" value={settings.serviceAreas.length} note={settings.serviceAreas.join(' and ')} />
+        <SummaryCard
+          icon={Boxes}
+          label="Stock numbers"
+          value={settings.showStockNumbers ? 'Shown' : 'Hidden'}
+          note={`Low-stock warning at ${settings.lowStockDefault}`}
+        />
+      </SummaryCards>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
     <form
       {...previewSubmit((data) => {
         const problems: Errors = {};
@@ -65,9 +94,8 @@ export function SettingsForm({ settings: initial }: { settings: StoreSettings })
         showFlash('Settings saved. The site shows the new contact details within a minute.');
       })}
       noValidate
-      className="flex flex-col gap-6"
+      className="flex min-w-0 flex-col gap-6"
     >
-      <Flash message={flash} />
       <Panel
         title="Contact details on the site"
         description="Shown in the footer, contact page and order emails. Leave a box empty to hide that channel."
@@ -154,11 +182,20 @@ export function SettingsForm({ settings: initial }: { settings: StoreSettings })
         </div>
       </Panel>
 
-      <div>
+      <div className="flex flex-wrap items-center gap-3">
         <button type="submit" className={buttonClass('primary')}>
           Save settings
         </button>
+        {Object.keys(errors).length > 0 && (
+          <p role="alert" className="text-sm font-semibold text-danger">
+            Check the boxes marked above.
+          </p>
+        )}
+        <Flash message={flash} />
       </div>
     </form>
+        {account}
+      </div>
+    </div>
   );
 }

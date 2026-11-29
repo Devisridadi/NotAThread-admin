@@ -1,18 +1,19 @@
 'use client';
 
 import type { ReviewStatus } from '@nat/contracts/enums';
-import { AlertTriangle, Star } from 'lucide-react';
+import { AlertTriangle, CircleCheck, EyeOff, Hourglass, Star, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { formatDate } from '@/shared/lib/format';
+import { formatDate, plural } from '@/shared/lib/format';
 import { routes } from '@/shared/lib/routes';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
 import { EmptyState } from '@/shared/ui/empty-state';
-import { FilterTabs } from '@/shared/ui/filter-tabs';
 import { Flash, useFlash } from '@/shared/ui/flash';
 import { CheckboxField } from '@/shared/ui/form-field';
+import { ListCard } from '@/shared/ui/list-card';
 import { Panel } from '@/shared/ui/panel';
+import { StageCards } from '@/shared/ui/stage-cards';
 import { StatusBadge, type BadgeTone } from '@/shared/ui/status-badge';
 import type { AdminReview } from '../services/reviews.service';
 
@@ -22,6 +23,15 @@ const STATUS: Record<ReviewStatus, { label: string; tone: BadgeTone }> = {
   rejected: { label: 'Rejected', tone: 'danger' },
   hidden: { label: 'Hidden', tone: 'neutral' },
 };
+
+const CARD: Record<ReviewStatus, { icon: typeof Star; hint: string }> = {
+  pending: { icon: Hourglass, hint: 'Approve or reject' },
+  approved: { icon: CircleCheck, hint: 'Customers can read these' },
+  rejected: { icon: XCircle, hint: 'Never published' },
+  hidden: { icon: EyeOff, hint: 'Taken off the site' },
+};
+
+type Sort = 'newest' | 'lowest' | 'highest';
 
 function Stars({ rating }: { rating: number }) {
   return (
@@ -40,6 +50,8 @@ function Stars({ rating }: { rating: number }) {
 export function ReviewModeration({ reviews: initial }: { reviews: AdminReview[] }) {
   const [reviews, setReviews] = useState(initial);
   const [tab, setTab] = useState<ReviewStatus>('pending');
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<Sort>('newest');
   const [flash, showFlash] = useFlash();
 
   const patch = (id: string, change: Partial<AdminReview>) =>
@@ -51,29 +63,63 @@ export function ReviewModeration({ reviews: initial }: { reviews: AdminReview[] 
     });
     showFlash(message);
   };
-  const visible = reviews.filter((item) => item.status === tab);
+  const count = (status: ReviewStatus) => reviews.filter((item) => item.status === status).length;
+  const visible = reviews
+    .filter((item) => {
+      if (item.status !== tab) return false;
+      const q = query.trim().toLowerCase();
+      return !q || `${item.body} ${item.userDisplayName} ${item.productName} ${item.orderRef}`.toLowerCase().includes(q);
+    })
+    .sort((a, b) => {
+      if (sort === 'lowest') return a.rating - b.rating;
+      if (sort === 'highest') return b.rating - a.rating;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+  const approved = reviews.filter((item) => item.status === 'approved');
+  const average = approved.length ? approved.reduce((sum, item) => sum + item.rating, 0) / approved.length : null;
 
   return (
-    <div className="flex flex-col gap-4">
-      <FilterTabs
-        label="Review status"
+    <div className="flex flex-col gap-6">
+      <StageCards<ReviewStatus>
+        label="Show reviews by status"
         value={tab}
         onChange={setTab}
         options={(Object.keys(STATUS) as ReviewStatus[]).map((value) => ({
           value,
           label: STATUS[value].label,
-          count: reviews.filter((item) => item.status === value).length,
+          hint: CARD[value].hint,
+          icon: CARD[value].icon,
+          count: count(value),
+          alert: value === 'pending' && count(value) > 0,
         }))}
       />
       <Flash message={flash} />
+      <ListCard
+        label="Reviews"
+        search={{ label: 'Search reviews', value: query, onChange: setQuery, placeholder: 'Words, name, product or order' }}
+        sort={{
+          value: sort,
+          onChange: setSort,
+          options: [
+            { value: 'newest', label: 'Newest first' },
+            { value: 'lowest', label: 'Lowest rating' },
+            { value: 'highest', label: 'Highest rating' },
+          ],
+        }}
+        summary={
+          <>
+            Showing <strong className="text-text">{plural(visible.length, 'review')}</strong>
+            {average !== null && ` · public reviews average ${average.toFixed(1)} of 5`}
+          </>
+        }
+        onClear={query ? () => setQuery('') : undefined}
+      >
       {visible.length === 0 ? (
-        <Panel>
-          <EmptyState title={tab === 'pending' ? 'No reviews waiting' : 'Nothing here'}>
-            {tab === 'pending' ? 'New reviews appear here after a customer receives their order.' : undefined}
+          <EmptyState title={query ? 'No reviews match' : tab === 'pending' ? 'No reviews waiting' : 'Nothing here'}>
+            {tab === 'pending' && !query ? 'New reviews appear here after a customer receives their order.' : undefined}
           </EmptyState>
-        </Panel>
       ) : (
-        <ul className="grid gap-4 lg:grid-cols-2">
+        <ul className="grid gap-4 p-4 sm:p-5 lg:grid-cols-2 2xl:grid-cols-3">
           {visible.map((review) => (
             <li key={review.id}>
               <Panel className="h-full">
@@ -155,6 +201,7 @@ export function ReviewModeration({ reviews: initial }: { reviews: AdminReview[] 
           ))}
         </ul>
       )}
+      </ListCard>
     </div>
   );
 }

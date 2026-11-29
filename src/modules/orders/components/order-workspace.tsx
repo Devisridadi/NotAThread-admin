@@ -1,7 +1,7 @@
 'use client';
 
 import type { OrderStatus } from '@nat/contracts/enums';
-import { CalendarDays, ClipboardList, IndianRupee, type LucideIcon, User } from 'lucide-react';
+import { CalendarDays, ClipboardList, IndianRupee, User } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { formatDate, formatDateTime, formatInr, formatPhone, nowIso, parseRupees, plural, toRupeeInput } from '@/shared/lib/format';
@@ -13,6 +13,7 @@ import { Flash, useFlash } from '@/shared/ui/flash';
 import { SelectField, TextAreaField, TextField } from '@/shared/ui/form-field';
 import { Panel } from '@/shared/ui/panel';
 import { StatusBadge } from '@/shared/ui/status-badge';
+import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
 import { SummaryList } from '@/shared/ui/summary-list';
 import { Table, Td, Th } from '@/shared/ui/table';
 import { Timeline } from '@/shared/ui/timeline';
@@ -56,37 +57,47 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
     <div className="flex flex-col gap-6">
       <OrderProgress status={status} skipMaking={order.allReadyMade} />
 
-      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard icon={ClipboardList} label="Status">
-          <StatusBadge tone={ORDER_STATUS[status].tone}>{ORDER_STATUS[status].label}</StatusBadge>
-          <span className="mt-1 block text-sm text-text-muted">
-            {NEXT_STEP[status] ? `Next: ${NEXT_STEP[status]}` : status === 'delivered' ? 'Complete' : 'Closed'}
-          </span>
-        </SummaryCard>
-        <SummaryCard icon={IndianRupee} label="Order total">
-          <span className="text-2xl font-semibold tabular-nums">{formatInr(total)}</span>
-          <span className="block text-sm text-text-muted">
-            {plural(order.items.reduce((sum, line) => sum + line.quantity, 0), 'item')} · delivery{' '}
-            {deliveryCharge === 0 ? 'free' : formatInr(deliveryCharge)}
-          </span>
-        </SummaryCard>
-        <SummaryCard icon={User} label="Customer">
-          <Link href={routes.customer(order.customer.id)} className="-my-2.5 inline-flex min-h-11 items-center font-semibold text-brand hover:underline">
-            {order.customer.name}
-          </Link>
-          <span className="block text-sm text-text-muted">
-            {order.shippingAddress.city} · {formatPhone(order.customer.phoneE164)}
-          </span>
-        </SummaryCard>
-        <SummaryCard icon={CalendarDays} label="Placed">
-          <span className="font-semibold">{formatDateTime(order.placedAt)}</span>
-          <span className="block text-sm text-text-muted">
-            {ORDER_TYPE[order.type]}
-            {delivery.expectedOn && ` · due ${formatDate(delivery.expectedOn)}`}
-          </span>
-          {requestLink}
-        </SummaryCard>
-      </dl>
+      <SummaryCards>
+        <SummaryCard
+          icon={ClipboardList}
+          label="Status"
+          value={<StatusBadge tone={ORDER_STATUS[status].tone}>{ORDER_STATUS[status].label}</StatusBadge>}
+          note={NEXT_STEP[status] ? `Next: ${NEXT_STEP[status]}` : status === 'delivered' ? 'Complete' : 'Closed'}
+        />
+        <SummaryCard
+          icon={IndianRupee}
+          label="Order total"
+          value={formatInr(total)}
+          note={`${plural(order.items.reduce((sum, line) => sum + line.quantity, 0), 'item')} · delivery ${
+            deliveryCharge === 0 ? 'free' : formatInr(deliveryCharge)
+          }`}
+        />
+        <SummaryCard
+          icon={User}
+          label="Customer"
+          value={
+            <Link
+              href={routes.customer(order.customer.id)}
+              className="-my-2.5 inline-flex min-h-11 items-center font-semibold text-brand hover:underline"
+            >
+              {order.customer.name}
+            </Link>
+          }
+          note={`${order.shippingAddress.city} · ${formatPhone(order.customer.phoneE164)}`}
+        />
+        <SummaryCard
+          icon={CalendarDays}
+          label="Placed"
+          value={<span className="font-semibold">{formatDateTime(order.placedAt)}</span>}
+          note={
+            <>
+              {ORDER_TYPE[order.type]}
+              {delivery.expectedOn && ` · due ${formatDate(delivery.expectedOn)}`}
+              {requestLink}
+            </>
+          }
+        />
+      </SummaryCards>
       <Flash message={flash} />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -360,20 +371,6 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
             />
           </Panel>
         </div>
-      </div>
-    </div>
-  );
-}
-
-function SummaryCard({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
-  return (
-    <div className="flex gap-3 rounded-2xl border border-border bg-surface p-4">
-      <span aria-hidden className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface-muted text-brand">
-        <Icon className="size-5" />
-      </span>
-      <div className="min-w-0">
-        <dt className="text-sm text-text-muted">{label}</dt>
-        <dd className="mt-0.5">{children}</dd>
       </div>
     </div>
   );

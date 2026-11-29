@@ -64,7 +64,7 @@ export interface StoreSettings extends SiteSettings {
 
 const CONTENT: ContentDraft = {
   hero: {
-    tagline: 'Tufted with Love, Crafted for You',
+    tagline: 'Not Just a Thread, It’s Your Story.',
     ctaLabel: 'Explore Collections',
     highlights: ['Handmade with Care', 'Premium Quality', 'Local Delivery'],
   },

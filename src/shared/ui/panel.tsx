@@ -20,7 +20,7 @@ export function Panel({ title, description, actions, children, flush = false, cl
             {title && <h2 className="font-sans text-base font-semibold">{title}</h2>}
             {description && <p className="mt-0.5 text-sm text-text-muted">{description}</p>}
           </div>
-          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
       <div className={flush ? '' : 'p-5'}>{children}</div>

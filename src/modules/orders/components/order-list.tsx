@@ -15,12 +15,13 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { formatDate, formatInr, formatPhone, plural } from '@/shared/lib/format';
+import { age, formatDate, formatInr, formatPhone, indiaDate, plural } from '@/shared/lib/format';
 import { routes } from '@/shared/lib/routes';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { SelectField, TextField } from '@/shared/ui/form-field';
 import { SearchBox } from '@/shared/ui/search-box';
+import { StageCards } from '@/shared/ui/stage-cards';
 import { StatusBadge } from '@/shared/ui/status-badge';
 import { Table, Td, Th } from '@/shared/ui/table';
 import type { AdminOrder } from '../types/admin-order';
@@ -38,20 +39,6 @@ const STAGE_ICON: Record<OrderStage, LucideIcon> = {
 };
 
 const OPEN: OrderStatus[] = [...STAGES.confirm.statuses, ...STAGES.making.statuses, ...STAGES.delivery.statuses];
-
-/** The date part of an ISO time in India, for comparing with date inputs. */
-function indiaDate(iso: string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(iso));
-}
-
-/** "Today", "Yesterday", "4 days ago", or the date. `today` comes from the server so both sides agree. */
-function age(iso: string, today: string): string {
-  const days = Math.round((Date.parse(today) - Date.parse(indiaDate(iso))) / 86_400_000);
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return `${days} days ago`;
-  return formatDate(iso);
-}
 
 function itemsText(order: AdminOrder): string {
   const [first, ...rest] = order.items;
@@ -119,28 +106,21 @@ export function OrderList({ orders, today }: OrderListProps) {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Stage cards: they show the count and filter the list. */}
-      <div role="group" aria-label="Show orders by stage" className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        <StageCard
-          active={stage === 'open'}
-          onClick={() => setStage('open')}
-          icon={Inbox}
-          label="All open"
-          hint={`${formatInr(dueTotal)} still to collect`}
-          count={openCount}
-        />
-        {(Object.keys(STAGES) as OrderStage[]).map((key) => (
-          <StageCard
-            key={key}
-            active={stage === key}
-            onClick={() => setStage(key)}
-            icon={STAGE_ICON[key]}
-            label={STAGES[key].label}
-            hint={STAGES[key].hint}
-            count={orders.filter((order) => STAGES[key].statuses.includes(order.status)).length}
-          />
-        ))}
-      </div>
+      <StageCards<StageFilter>
+        label="Show orders by stage"
+        value={stage}
+        onChange={setStage}
+        options={[
+          { value: 'open', label: 'All open', icon: Inbox, hint: `${formatInr(dueTotal)} still to collect`, count: openCount },
+          ...(Object.keys(STAGES) as OrderStage[]).map((key) => ({
+            value: key,
+            label: STAGES[key].label,
+            icon: STAGE_ICON[key],
+            hint: STAGES[key].hint,
+            count: orders.filter((order) => STAGES[key].statuses.includes(order.status)).length,
+          })),
+        ]}
+      />
 
       <section aria-label="Order list" className="rounded-2xl border border-border bg-surface">
         <div className="flex flex-col gap-3 border-b border-border p-4 sm:p-5">
@@ -216,10 +196,10 @@ export function OrderList({ orders, today }: OrderListProps) {
           <EmptyState title="No orders match">Try another stage, or clear the search and filters.</EmptyState>
         ) : (
           <>
-            {/* Phones: one card per order. */}
-            <ul className="divide-y divide-border md:hidden">
+            {/* Phones and tablets: one card per order. */}
+            <ul className="divide-y divide-border md:grid md:grid-cols-2 xl:hidden">
               {visible.map((order) => (
-                <li key={order.id}>
+                <li key={order.id} className="border-border md:border-b md:odd:border-r">
                   <Link href={routes.order(order.ref)} className="block p-4 hover:bg-surface-muted/30">
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -251,8 +231,8 @@ export function OrderList({ orders, today }: OrderListProps) {
               ))}
             </ul>
 
-            {/* Tablets and up: a table. */}
-            <div className="hidden md:block">
+            {/* Wide screens: a table. */}
+            <div className="hidden xl:block">
               <Table caption="Orders" minWidth="60rem">
                 <thead>
                   <tr>
@@ -319,32 +299,5 @@ export function OrderList({ orders, today }: OrderListProps) {
         )}
       </section>
     </div>
-  );
-}
-
-interface StageCardProps {
-  active: boolean;
-  onClick: () => void;
-  icon: LucideIcon;
-  label: string;
-  hint: string;
-  count: number;
-}
-
-function StageCard({ active, onClick, icon: Icon, label, hint, count }: StageCardProps) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`flex flex-col items-start rounded-2xl border p-4 text-left transition-colors ${
-        active ? 'border-brand bg-brand text-brand-contrast' : 'border-border bg-surface hover:border-brand/60'
-      }`}
-    >
-      <Icon aria-hidden className={`size-5 ${active ? 'text-gold' : 'text-text-muted'}`} />
-      <span className="mt-2 text-3xl font-semibold tabular-nums">{count}</span>
-      <span className="font-semibold">{label}</span>
-      <span className={`text-xs ${active ? 'text-brand-contrast/80' : 'text-text-muted'}`}>{hint}</span>
-    </button>
   );
 }

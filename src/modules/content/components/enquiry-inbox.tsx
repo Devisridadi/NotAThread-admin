@@ -1,15 +1,16 @@
 'use client';
 
-import { Mail } from 'lucide-react';
+import { ArrowLeft, CircleCheck, Inbox, Layers, Mail, MailPlus, Reply } from 'lucide-react';
 import { useState } from 'react';
-import { formatDateTime, formatPhone, nowIso } from '@/shared/lib/format';
+import { formatDateTime, formatPhone, nowIso, plural } from '@/shared/lib/format';
 import { previewSubmit, text } from '@/shared/lib/preview-submit';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { EmptyState } from '@/shared/ui/empty-state';
-import { FilterTabs } from '@/shared/ui/filter-tabs';
 import { Flash, useFlash } from '@/shared/ui/flash';
 import { TextAreaField } from '@/shared/ui/form-field';
 import { Panel } from '@/shared/ui/panel';
+import { SearchBox } from '@/shared/ui/search-box';
+import { StageCards } from '@/shared/ui/stage-cards';
 import { StatusBadge, type BadgeTone } from '@/shared/ui/status-badge';
 import { Timeline } from '@/shared/ui/timeline';
 import type { Enquiry } from '../services/content.service';
@@ -24,30 +25,49 @@ export function EnquiryInbox({ enquiries: initial }: { enquiries: Enquiry[] }) {
   const [enquiries, setEnquiries] = useState(initial);
   const [tab, setTab] = useState<'open' | Enquiry['status'] | 'all'>('open');
   const [selected, setSelected] = useState<string | null>(initial.find((item) => item.status === 'new')?.id ?? null);
+  /** Phones show either the list or one message. Wider screens show both. */
+  const [reading, setReading] = useState(false);
+  const [query, setQuery] = useState('');
   const [flash, showFlash] = useFlash();
 
-  const visible = enquiries.filter((item) => tab === 'all' || (tab === 'open' ? item.status !== 'closed' : item.status === tab));
+  const inTab = (item: Enquiry, key: typeof tab) =>
+    key === 'all' || (key === 'open' ? item.status !== 'closed' : item.status === key);
+  const count = (key: typeof tab) => enquiries.filter((item) => inTab(item, key)).length;
+  const visible = enquiries.filter((item) => {
+    if (!inTab(item, tab)) return false;
+    const q = query.trim().toLowerCase();
+    return !q || `${item.subject} ${item.name} ${item.email} ${item.message}`.toLowerCase().includes(q);
+  });
   const current = enquiries.find((item) => item.id === selected) ?? null;
   const patch = (id: string, change: Partial<Enquiry>) =>
     setEnquiries((list) => list.map((item) => (item.id === id ? { ...item, ...change } : item)));
 
   return (
-    <div className="flex flex-col gap-4">
-      <FilterTabs
-        label="Enquiry status"
+    <div className="flex flex-col gap-6">
+      <StageCards<typeof tab>
+        label="Show enquiries"
         value={tab}
-        onChange={setTab}
+        onChange={(next) => {
+          setTab(next);
+          setReading(false);
+        }}
         options={[
-          { value: 'open', label: 'Open', count: enquiries.filter((item) => item.status !== 'closed').length },
-          { value: 'new', label: 'New', count: enquiries.filter((item) => item.status === 'new').length },
-          { value: 'replied', label: 'Replied' },
-          { value: 'closed', label: 'Closed' },
-          { value: 'all', label: 'All', count: enquiries.length },
+          { value: 'open', label: 'Open', hint: 'Not closed yet', icon: Inbox, count: count('open') },
+          { value: 'new', label: 'New', hint: 'Waiting for a reply', icon: MailPlus, count: count('new'), alert: count('new') > 0 },
+          { value: 'replied', label: 'Replied', hint: 'You have answered', icon: Reply, count: count('replied') },
+          { value: 'closed', label: 'Closed', hint: 'Finished', icon: CircleCheck, count: count('closed') },
+          { value: 'all', label: 'All', hint: 'Every message', icon: Layers, count: enquiries.length },
         ]}
       />
       <Flash message={flash} />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <Panel flush>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <Panel flush className={reading ? 'hidden lg:block' : ''}>
+          <div className="border-b border-border p-4">
+            <SearchBox label="Search enquiries" value={query} onChange={setQuery} placeholder="Subject, name or words" />
+            <p className="mt-2 text-sm text-text-muted" aria-live="polite">
+              {plural(visible.length, 'message')}
+            </p>
+          </div>
           {visible.length === 0 ? (
             <EmptyState title="No enquiries here" />
           ) : (
@@ -57,7 +77,10 @@ export function EnquiryInbox({ enquiries: initial }: { enquiries: Enquiry[] }) {
                   <button
                     type="button"
                     aria-current={item.id === selected ? 'true' : undefined}
-                    onClick={() => setSelected(item.id)}
+                    onClick={() => {
+                      setSelected(item.id);
+                      setReading(true);
+                    }}
                     className={`block w-full px-5 py-3 text-left hover:bg-surface-muted/40 ${item.id === selected ? 'bg-surface-muted/60' : ''}`}
                   >
                     <span className="flex items-center justify-between gap-2">
@@ -74,6 +97,13 @@ export function EnquiryInbox({ enquiries: initial }: { enquiries: Enquiry[] }) {
           )}
         </Panel>
 
+        <div className={`min-w-0 flex-col gap-3 ${reading ? 'flex' : 'hidden lg:flex'}`}>
+        {reading && (
+          <button type="button" className={buttonClass('quiet', 'self-start lg:hidden')} onClick={() => setReading(false)}>
+            <ArrowLeft aria-hidden className="size-4" />
+            All enquiries
+          </button>
+        )}
         {current ? (
           <Panel title={current.subject} actions={<StatusBadge tone={STATUS[current.status].tone}>{STATUS[current.status].label}</StatusBadge>}>
             <p className="text-sm text-text-muted">
@@ -153,6 +183,7 @@ export function EnquiryInbox({ enquiries: initial }: { enquiries: Enquiry[] }) {
             <EmptyState title="Choose an enquiry to read it" />
           </Panel>
         )}
+        </div>
       </div>
     </div>
   );

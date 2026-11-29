@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { getRequests, RequestList } from '@/modules/requests';
+import { todayInput } from '@/shared/lib/format';
 import { Page } from '@/shared/ui/page';
 import { PreviewNotice } from '@/shared/ui/preview-notice';
 
@@ -13,7 +14,7 @@ export default async function AdminCustomOrdersPage() {
       description="Custom and bulk requests. Review them, send quotations and turn accepted ones into orders."
     >
       <PreviewNotice />
-      <RequestList requests={requests} />
+      <RequestList requests={requests} today={todayInput()} />
     </Page>
   );
 }

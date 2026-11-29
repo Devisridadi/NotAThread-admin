@@ -2,15 +2,16 @@
 
 import type { Collection, CustomisationField, Product, ProductVariant, Subcategory } from '@nat/contracts/entities';
 import type { FulfilmentType } from '@nat/contracts/enums';
-import { Plus, Trash2 } from 'lucide-react';
+import { Boxes, Check, Circle, Image as ImageIcon, IndianRupee, Plus, Tag, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { parseRupees, toRupeeInput } from '@/shared/lib/format';
+import { formatInr, parseRupees, plural, toRupeeInput } from '@/shared/lib/format';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
 import { Flash, useFlash } from '@/shared/ui/flash';
 import { CheckboxField, SelectField, TextAreaField, TextField } from '@/shared/ui/form-field';
 import { Panel } from '@/shared/ui/panel';
 import { StatusBadge } from '@/shared/ui/status-badge';
+import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
 import { FULFILMENT_LABELS, PRODUCT_STATUS } from '../types/labels';
 
 interface VariantRow {
@@ -120,11 +121,70 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
     showFlash(message);
   };
 
+  const prices = variants.map((row) => parseRupees(row.price)).filter((value): value is number => value !== null);
+  const priceSummary =
+    prices.length === 0
+      ? needsPrice
+        ? 'Not set'
+        : 'On quotation'
+      : Math.min(...prices) === Math.max(...prices)
+        ? formatInr(Math.min(...prices))
+        : `From ${formatInr(Math.min(...prices))}`;
+  const stockTotal = variants.reduce((sum, row) => sum + (/^\d+$/.test(row.stock) ? Number(row.stock) : 0), 0);
+  const soldOut = tracksStock ? variants.filter((row) => row.stock === '0').length : 0;
+  const checklist = [
+    { label: 'Name', done: Boolean(name.trim()) },
+    { label: 'Description', done: Boolean(description.trim()) },
+    ...(needsPrice ? [{ label: 'At least one price', done: prices.length > 0 }] : []),
+    { label: 'A photo', done: photos.length > 0 },
+  ];
+
   return (
     <form method="post" onSubmit={(event) => event.preventDefault()} noValidate className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <StatusBadge tone={PRODUCT_STATUS[status].tone}>{PRODUCT_STATUS[status].label}</StatusBadge>
-        <Flash message={flash} />
+      {/* Saving stays in reach while scrolling a long product. */}
+      <div className="z-20 flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 shadow-sm sm:sticky sm:top-3 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge tone={PRODUCT_STATUS[status].tone}>{PRODUCT_STATUS[status].label}</StatusBadge>
+            <p className="text-sm text-text-muted">
+              {status === 'published'
+                ? 'Customers can see and order this product.'
+                : status === 'draft'
+                  ? 'Only you can see this product.'
+                  : 'Hidden from the shop and kept for past orders.'}
+            </p>
+          </div>
+          <Flash message={flash} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={buttonClass('primary')} onClick={() => save(status, 'Changes saved')}>
+            {isNew ? 'Save as draft' : 'Save changes'}
+          </button>
+          {status !== 'published' && (
+            <button type="button" className={buttonClass('secondary')} onClick={() => save('published', 'Product published')}>
+              Publish
+            </button>
+          )}
+          {status === 'published' && (
+            <button type="button" className={buttonClass('secondary')} onClick={() => save('draft', 'Product unpublished')}>
+              Unpublish
+            </button>
+          )}
+          {!isNew && status !== 'archived' && (
+            <ConfirmDialog
+              trigger="Archive"
+              triggerVariant="danger"
+              danger
+              title={`Archive ${name || 'this product'}?`}
+              description="It disappears from the shop and from carts. Past orders keep their details. You can restore it later."
+              confirmLabel="Archive product"
+              onConfirm={() => {
+                setStatus('archived');
+                showFlash('Product archived');
+              }}
+            />
+          )}
+        </div>
       </div>
 
       {errors.length > 0 && (
@@ -137,6 +197,31 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
           </ul>
         </div>
       )}
+
+      <SummaryCards>
+        <SummaryCard icon={IndianRupee} label="Price" value={priceSummary} note={plural(variants.length, 'choice')} />
+        <SummaryCard
+          icon={Boxes}
+          label="Stock"
+          value={tracksStock ? `${stockTotal} in stock` : 'Made on order'}
+          note={
+            soldOut > 0 ? (
+              <span className="font-semibold text-danger">{plural(soldOut, 'choice')} sold out</span>
+            ) : tracksStock ? (
+              'Change it in Inventory'
+            ) : leadTime ? (
+              `${leadTime} days to make`
+            ) : undefined
+          }
+        />
+        <SummaryCard icon={Tag} label="Type" value={FULFILMENT_LABELS[type]} note={collections.find((item) => item.id === collectionId)?.name} />
+        <SummaryCard
+          icon={ImageIcon}
+          label="Photos"
+          value={photos.length}
+          note={photos.length === 0 ? 'Add at least one' : 'First one is the main photo'}
+        />
+      </SummaryCards>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-6">
@@ -452,43 +537,20 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
             </div>
           </Panel>
 
-          <Panel title="Publish">
-            <div className="flex flex-col gap-3">
-              <p className="text-sm text-text-muted">
-                {status === 'published'
-                  ? 'Customers can see and order this product.'
-                  : status === 'draft'
-                    ? 'Only you can see this product.'
-                    : 'Archived: hidden from the shop and kept for past orders.'}
-              </p>
-              <button type="button" className={buttonClass('primary')} onClick={() => save(status, 'Changes saved')}>
-                {isNew ? 'Save as draft' : 'Save changes'}
-              </button>
-              {status !== 'published' && (
-                <button type="button" className={buttonClass('secondary')} onClick={() => save('published', 'Product published')}>
-                  Publish
-                </button>
-              )}
-              {status === 'published' && (
-                <button type="button" className={buttonClass('secondary')} onClick={() => save('draft', 'Product unpublished')}>
-                  Unpublish
-                </button>
-              )}
-              {!isNew && status !== 'archived' && (
-                <ConfirmDialog
-                  trigger="Archive"
-                  triggerVariant="danger"
-                  danger
-                  title={`Archive ${name || 'this product'}?`}
-                  description="It disappears from the shop and from carts. Past orders keep their details. You can restore it later."
-                  confirmLabel="Archive product"
-                  onConfirm={() => {
-                    setStatus('archived');
-                    showFlash('Product archived');
-                  }}
-                />
-              )}
-            </div>
+          <Panel title="Before publishing">
+            <ul className="flex flex-col gap-2 text-sm">
+              {checklist.map((item) => (
+                <li key={item.label} className="flex items-center gap-2">
+                  {item.done ? (
+                    <Check aria-hidden className="size-4 shrink-0 text-success" />
+                  ) : (
+                    <Circle aria-hidden className="size-4 shrink-0 text-text-muted" />
+                  )}
+                  <span className={item.done ? '' : 'font-semibold'}>{item.label}</span>
+                  <span className="sr-only">{item.done ? 'done' : 'missing'}</span>
+                </li>
+              ))}
+            </ul>
           </Panel>
         </div>
       </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { LogOut, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -63,13 +63,6 @@ export function AdminNav() {
             </div>
           ))}
         </div>
-        <Link
-          href={routes.login()}
-          className="mt-4 flex min-h-11 items-center gap-3 rounded-xl border-t border-text-inverse/15 px-3 pt-2 text-sm hover:text-gold"
-        >
-          <LogOut aria-hidden className="size-4" />
-          Sign out
-        </Link>
       </nav>
     </>
   );

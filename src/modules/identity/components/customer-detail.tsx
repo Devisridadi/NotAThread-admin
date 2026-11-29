@@ -15,10 +15,9 @@ interface CustomerDetailProps {
   /** Order and request tables, composed by the page from their modules. */
   orders: ReactNode;
   requests: ReactNode;
-  summary: { label: string; value: ReactNode }[];
 }
 
-export function CustomerDetail({ customer, orders, requests, summary }: CustomerDetailProps) {
+export function CustomerDetail({ customer, orders, requests }: CustomerDetailProps) {
   const [status, setStatus] = useState(customer.status);
   const [flash, showFlash] = useFlash();
 
@@ -50,7 +49,6 @@ export function CustomerDetail({ customer, orders, requests, summary }: Customer
               },
               { label: 'Joined', value: formatDate(customer.createdAt) },
               { label: 'Last seen', value: customer.lastSeenAt ? formatDateTime(customer.lastSeenAt) : 'Never' },
-              ...summary,
             ]}
           />
         </Panel>

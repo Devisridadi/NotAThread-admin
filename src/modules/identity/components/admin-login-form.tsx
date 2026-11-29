@@ -1,34 +1,34 @@
 'use client';
 
 import { Eye, EyeOff } from 'lucide-react';
-import Link from 'next/link';
-import { useState } from 'react';
-import { previewSubmit, text } from '@/shared/lib/preview-submit';
-import { routes } from '@/shared/lib/routes';
+import { useActionState, useState } from 'react';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { TextField } from '@/shared/ui/form-field';
+import { signIn } from '../services/session.actions';
 
-/** Admin sign-in (ARCHITECTURE.md D19). Not connected: POST /auth/admin/login does not exist yet. */
-export function AdminLoginForm() {
+/** `next` is the page the admin asked for before being sent here. */
+export function AdminLoginForm({ next }: { next: string }) {
+  const [state, action, pending] = useActionState(signIn, { user: '' });
   const [showPassword, setShowPassword] = useState(false);
-  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
-  const [done, setDone] = useState(false);
 
   return (
-    <form
-      {...previewSubmit((data) => {
-        const email = text(data, 'email');
-        const password = String(data.get('password') ?? '');
-        const next: typeof errors = {};
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.email = 'Enter the admin email address.';
-        if (!password) next.password = 'Enter your password.';
-        setErrors(next);
-        setDone(Object.keys(next).length === 0);
-      })}
-      noValidate
-      className="flex flex-col gap-4"
-    >
-      <TextField label="Email" name="email" type="email" autoComplete="username" required error={errors.email} />
+    <form action={action} noValidate className="flex flex-col gap-4">
+      <input type="hidden" name="next" value={next} />
+      {state.error && (
+        <p role="alert" className="rounded-xl border border-danger/40 bg-danger/5 p-3 text-sm font-semibold text-danger">
+          {state.error}
+        </p>
+      )}
+      <TextField
+        label="Email or user name"
+        name="user"
+        autoComplete="username"
+        autoCapitalize="none"
+        spellCheck={false}
+        required
+        defaultValue={state.user}
+        error={state.fieldErrors?.user}
+      />
       <div className="relative">
         <TextField
           label="Password"
@@ -36,7 +36,7 @@ export function AdminLoginForm() {
           type={showPassword ? 'text' : 'password'}
           autoComplete="current-password"
           required
-          error={errors.password}
+          error={state.fieldErrors?.password}
           className="[&_input]:pr-12"
         />
         <button
@@ -49,21 +49,11 @@ export function AdminLoginForm() {
           {showPassword ? <EyeOff aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
         </button>
       </div>
-      <button type="submit" className={buttonClass('primary', 'w-full')}>
-        Sign in
+      <button type="submit" disabled={pending} className={buttonClass('primary', 'w-full')}>
+        {pending ? 'Signing in…' : 'Sign in'}
       </button>
-      <div role="status">
-        {done && (
-          <p className="rounded-xl border border-info/30 bg-info/5 p-3 text-sm text-info">
-            Sign-in is not connected yet, so nothing was checked.{' '}
-            <Link href={routes.dashboard()} className="font-semibold underline">
-              Open the dashboard
-            </Link>
-          </p>
-        )}
-      </div>
       <p className="text-xs text-text-muted">
-        Forgot the password? Reset it on the server with the admin script. There is no public reset for admin accounts.
+        Forgot the password? It is kept in the server settings, so change it there. Admin accounts have no public reset.
       </p>
     </form>
   );
