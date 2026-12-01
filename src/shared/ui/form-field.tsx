@@ -133,11 +133,13 @@ interface CheckboxFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>,
 export function CheckboxField({ label, hint, className = '', ...input }: CheckboxFieldProps) {
   const id = useId();
   return (
-    <div className={`flex items-start gap-3 ${className}`}>
-      <input id={id} type="checkbox" className="mt-0.5 size-5 shrink-0 accent-brand" {...input} />
-      <label htmlFor={id} className="text-sm">
-        <span className="font-semibold">{label}</span>
-        {hint && <span className="block text-xs text-text-muted">{hint}</span>}
+    <div className={className}>
+      <label htmlFor={id} className="flex min-h-11 cursor-pointer items-start gap-3 py-3 text-sm">
+        <input id={id} type="checkbox" className="size-5 shrink-0 accent-brand" {...input} />
+        <span>
+          <span className="font-semibold">{label}</span>
+          {hint && <span className="block text-xs text-text-muted">{hint}</span>}
+        </span>
       </label>
     </div>
   );

@@ -26,6 +26,7 @@ interface RecordsProps<Row> {
  * Chosen by the table's minimum width.
  */
 const LAYOUT = {
+  compact: { cards: '@lg:hidden', table: 'hidden @lg:block' },
   narrow: { cards: '@xl:hidden', table: 'hidden @xl:block' },
   medium: { cards: '@2xl:grid @2xl:grid-cols-2 @3xl:hidden', table: 'hidden @3xl:block' },
   wide: { cards: '@2xl:grid @2xl:grid-cols-2 @4xl:hidden', table: 'hidden @4xl:block' },
@@ -33,7 +34,7 @@ const LAYOUT = {
 
 function layoutFor(minWidth: string) {
   const rem = parseFloat(minWidth);
-  return rem <= 36 ? LAYOUT.narrow : rem <= 48 ? LAYOUT.medium : LAYOUT.wide;
+  return rem <= 30 ? LAYOUT.compact : rem <= 36 ? LAYOUT.narrow : rem <= 48 ? LAYOUT.medium : LAYOUT.wide;
 }
 
 /** Rows as a table where there is room, and as one card each on phones and narrow screens. */
@@ -86,7 +87,9 @@ export function Records<Row>({ caption, rows, rowKey, columns, minWidth = '40rem
                 {columns.map((column) => (
                   <Td
                     key={column.header}
-                    className={`${column.align === 'right' || column.action ? 'text-right tabular-nums' : ''} ${column.className ?? ''}`}
+                    className={`pointer-coarse:[&_a]:inline-flex pointer-coarse:[&_a]:min-h-11 pointer-coarse:[&_a]:items-center ${
+                      column.align === 'right' || column.action ? 'text-right tabular-nums' : ''
+                    } ${column.className ?? ''}`}
                   >
                     {column.action ? <div className="flex justify-end gap-2">{column.cell(row)}</div> : column.cell(row)}
                   </Td>

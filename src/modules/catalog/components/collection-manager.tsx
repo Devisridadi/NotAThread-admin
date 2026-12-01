@@ -145,7 +145,7 @@ export function CollectionManager({ collections: initial, subcategories: initial
                             patchSub(sub.id, { name });
                             showFlash(`Renamed to ${name}`);
                           })}
-                          className="flex min-w-0 flex-1 items-center gap-2"
+                          className="flex min-w-0 grow basis-64 items-center gap-2"
                         >
                           <TextField
                             label={`Name of subcategory ${subIndex + 1}`}

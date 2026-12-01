@@ -40,7 +40,7 @@ export function AdminNav() {
         <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-1">
           {ADMIN_NAV.map((group) => (
             <div key={group.label}>
-              <p className="px-3 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-lavender">{group.label}</p>
+              <p className="px-3 text-xs font-semibold uppercase tracking-[0.16em] text-lavender">{group.label}</p>
               <ul className="mt-1">
                 {group.links.map(({ label, href, icon: Icon }) => {
                   const active = isActive(pathname, href);

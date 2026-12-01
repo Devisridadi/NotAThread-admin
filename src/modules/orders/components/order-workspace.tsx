@@ -12,10 +12,10 @@ import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
 import { Flash, useFlash } from '@/shared/ui/flash';
 import { SelectField, TextAreaField, TextField } from '@/shared/ui/form-field';
 import { Panel } from '@/shared/ui/panel';
+import { Records } from '@/shared/ui/records';
 import { StatusBadge } from '@/shared/ui/status-badge';
 import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
 import { SummaryList } from '@/shared/ui/summary-list';
-import { Table, Td, Th } from '@/shared/ui/table';
 import { Timeline } from '@/shared/ui/timeline';
 import type { AdminOrder, DeliveryDetails, InternalNote, StatusChange } from '../types/admin-order';
 import { CUSTOMER_CAN_CANCEL, DELIVERY_METHOD, NEXT_STATUSES, NEXT_STEP, ORDER_STATUS, ORDER_TYPE } from '../types/labels';
@@ -161,19 +161,16 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
           </Panel>
 
           <Panel title="Items" flush>
-            <Table caption={`Items in order ${order.ref}`} minWidth="32rem">
-              <thead>
-                <tr>
-                  <Th>Item</Th>
-                  <Th className="text-right">Price</Th>
-                  <Th className="text-right">Qty</Th>
-                  <Th className="text-right">Total</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {order.items.map((line) => (
-                  <tr key={line.id}>
-                    <Td>
+            <Records
+              caption={`Items in order ${order.ref}`}
+              rows={order.items}
+              rowKey={(line) => line.id}
+              minWidth="30rem"
+              columns={[
+                {
+                  header: 'Item',
+                  cell: (line) => (
+                    <>
                       <span className="font-semibold">{line.nameSnapshot}</span>
                       {line.variantSnapshot && <p className="text-xs text-text-muted">{line.variantSnapshot}</p>}
                       {line.customisation &&
@@ -182,14 +179,14 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
                             {key}: {value}
                           </p>
                         ))}
-                    </Td>
-                    <Td className="text-right tabular-nums">{formatInr(line.unitPricePaise)}</Td>
-                    <Td className="text-right tabular-nums">{line.quantity}</Td>
-                    <Td className="text-right tabular-nums">{formatInr(line.lineTotalPaise)}</Td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
+                    </>
+                  ),
+                },
+                { header: 'Price', align: 'right', cell: (line) => formatInr(line.unitPricePaise) },
+                { header: 'Qty', align: 'right', cell: (line) => line.quantity },
+                { header: 'Total', align: 'right', cell: (line) => formatInr(line.lineTotalPaise) },
+              ]}
+            />
             <div className="px-5 py-3">
               <SummaryList
                 items={[
@@ -325,7 +322,7 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
         <div className="flex min-w-0 flex-col gap-6">
           <Panel title="Contact and address">
             <p className="font-semibold">
-              <Link href={routes.customer(order.customer.id)} className="text-brand hover:underline">
+              <Link href={routes.customer(order.customer.id)} className="inline-flex min-h-11 items-center text-brand hover:underline">
                 {order.customer.name}
               </Link>
             </p>
