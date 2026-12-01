@@ -1,15 +1,17 @@
 # admin
 
 Admin dashboard. Runs on http://localhost:3002. Every screen is built with sample data: changes stay on the
-page and nothing is saved until the API exists.
+page and nothing is saved until their APIs exist. Signing in is real and needs the API from `../backend`.
 
-Sign in first: copy the two `ADMIN_GATE_*` lines from `.env.example` into `.env.local` and fill them in.
+Make your admin account there first: `npm run admin:create`.
 
 ```powershell
 npm install
 npm run dev
 npm run typecheck
 npm run lint:boundaries
+npm test
+npm run build
 npm run sync            # copy shared types and ARCHITECTURE.md from ../backend
 ```
 
@@ -33,13 +35,11 @@ copies in `public/images/site`.
 ## Deploy to Vercel
 
 1. In Vercel, add a new project and import this repository. Keep the detected Next.js settings.
-2. Add the environment variables, then deploy.
+2. Deploy. The admin stays closed until the backend is deployed and `API_INTERNAL_URL` is set.
 
 | Variable | Value |
 |---|---|
-| `ADMIN_GATE_USER` | the email or user name you sign in with |
-| `ADMIN_GATE_PASSWORD` | a long random password |
-| `API_INTERNAL_URL` | leave unset until the backend is deployed, then its `https://` address |
+| `API_INTERNAL_URL` | the deployed backend's `https://` address |
 
 Redeploy after changing any variable. Node version (22.x) and region (Mumbai, `bom1`) come from the repository.
 
@@ -55,18 +55,18 @@ Admin-only shapes (promotions, service areas, stock, materials, audit and email 
 views) are defined next to those services and must move into `backend/src/contracts` before their endpoints
 are built.
 
-Browser checks: `node ../_tools/browser-checks/admin-checks.mjs` against a production build on port 3006
-(started with user `tester`, password `local-test-only`).
+Browser checks are in `../_tools/browser-checks` (see the README there).
 
 ## Sign-in
 
-Every page needs a sign-in, unless it is switched off for local work (below). This is a temporary sign-in for one admin, checked
-by the admin app itself (`src/proxy.ts`, `src/shared/lib/admin-session.ts`):
+Every page needs a signed-in admin, unless it is switched off for local work (below).
 
-- The email or user name and password come from `ADMIN_GATE_USER` and `ADMIN_GATE_PASSWORD`.
-- A signed, httpOnly cookie keeps you signed in for up to 8 hours without use, 24 hours in total.
-- Five wrong tries from one address lock it for 15 minutes (counted in memory, per server copy).
-- Sign out clears the cookie in that browser. Changing the password signs out every device.
+- Accounts are made only with `npm run admin:create` in `backend`; there is no public sign-up or reset.
+- The backend holds the session. The browser keeps the `nat_admin_session` cookie, which `src/proxy.ts`
+  checks with the API on every request. Without a reachable backend nobody can sign in.
+- A sign-in ends after 8 hours without use, or 24 hours in total. Wrong tries are limited and pause the
+  account for longer each time. Sign-ins and sign-outs are written to the audit log.
+- Sign out ends the session on the server. A new password (`--reset-password`) signs out every device.
 
 **While building:** put `ADMIN_SKIP_LOGIN=true` in `.env.local` to open every page without signing in. Sign out
 still works and leads to the sign-in page, which then offers "Continue without signing in". It works only with
@@ -75,5 +75,5 @@ require sign-in locally too.
 
 ## Current limits
 
-There are no admin accounts in a database yet, no server-side session list and no audit record of sign-ins.
-Replace this with the backend sign-in (ARCHITECTURE.md D19) before the admin screens show real data.
+Only signing in is connected to the backend. The screens still show sample data, and their admin APIs are
+not built.

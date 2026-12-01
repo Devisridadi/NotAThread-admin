@@ -20,8 +20,9 @@ export function AdminLoginForm({ next }: { next: string }) {
         </p>
       )}
       <TextField
-        label="Email or user name"
+        label="Email"
         name="user"
+        type="email"
         autoComplete="username"
         autoCapitalize="none"
         spellCheck={false}
@@ -53,7 +54,7 @@ export function AdminLoginForm({ next }: { next: string }) {
         {pending ? 'Signing in…' : 'Sign in'}
       </button>
       <p className="text-xs text-text-muted">
-        Forgot the password? It is kept in the server settings, so change it there. Admin accounts have no public reset.
+        Forgot the password? A new one is set on the server that runs the backend. Admin accounts have no public reset.
       </p>
     </form>
   );

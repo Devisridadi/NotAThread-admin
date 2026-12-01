@@ -2,17 +2,24 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { AdminLoginForm } from '@/modules/identity';
-import { adminCredentials, signInSkipped } from '@/shared/lib/admin-session';
+import { apiBase, signInSkipped } from '@/shared/lib/admin-session';
 import { routes } from '@/shared/lib/routes';
 import { buttonClass } from '@/shared/ui/button-styles';
 
 export const metadata: Metadata = { title: 'Admin sign in' };
 
-type Props = { searchParams: Promise<{ next?: string | string[]; signedout?: string | string[] }> };
+type Params = { next?: string | string[]; signedout?: string | string[]; problem?: string | string[] };
+type Props = { searchParams: Promise<Params> };
 
 export default async function AdminLoginPage({ searchParams }: Props) {
-  const { next, signedout } = await searchParams;
-  const ready = adminCredentials() !== null;
+  const { next, signedout, problem } = await searchParams;
+  const warning = !apiBase()
+    ? 'Sign-in is not available: this admin has no backend connected yet.'
+    : problem === 'unavailable'
+      ? 'The backend cannot be reached. Sign-in works again when it is running.'
+      : signedout === 'here'
+        ? 'This browser is signed out, but the backend could not be told. Sign in and out again when it is running.'
+        : null;
 
   return (
     <div className="on-dark flex min-h-screen items-center justify-center bg-night px-4 py-10">
@@ -27,15 +34,14 @@ export default async function AdminLoginPage({ searchParams }: Props) {
         />
         <h1 className="mt-5 text-center text-3xl font-semibold text-brand">Admin sign in</h1>
         <p className="mt-1 text-center text-sm text-text-muted">For the shop owner only.</p>
-        {signedout && (
+        {signedout === '1' && (
           <p role="status" className="mt-5 rounded-xl border border-success/40 bg-success/5 p-3 text-sm font-semibold text-success">
             You have signed out.
           </p>
         )}
-        {!ready && (
+        {warning && (
           <p role="alert" className="mt-5 rounded-xl border border-warning/40 bg-warning/5 p-3 text-sm text-warning">
-            Sign-in is not set up. Set <code className="font-mono font-semibold">ADMIN_GATE_USER</code> and{' '}
-            <code className="font-mono font-semibold">ADMIN_GATE_PASSWORD</code> on the server, then restart or redeploy.
+            {warning}
           </p>
         )}
         <div className="mt-6">

@@ -1,37 +1,18 @@
-import { createHash, createHmac, scryptSync, timingSafeEqual } from 'node:crypto';
-
-/*
- * TEMPORARY sign-in for one admin, until the backend has accounts and server-side sessions
- * (ARCHITECTURE.md D4, D19). The user name and password come from the server's environment and the
- * browser holds a signed, httpOnly cookie. Server code only.
- *
- * Without a session store, signing out clears this browser's cookie. Changing the password ends
- * every session.
+/**
+ * Server code only: the admin's session, which the backend holds (ARCHITECTURE.md D4, D19). The browser
+ * keeps an opaque httpOnly cookie; this app passes it to the API and never decides by itself that
+ * someone is signed in.
  */
+import { API_PREFIX, apiPaths, CSRF_COOKIES, CSRF_HEADER, SESSION_COOKIES, type CsrfTokenResponse } from '@nat/contracts/auth';
+import type { User } from '@nat/contracts/entities';
+import type { ErrorEnvelope } from '@nat/contracts/errors';
 
-export const SESSION_COOKIE = 'nat_admin_session';
-const IDLE_SECONDS = 8 * 60 * 60;
-const ABSOLUTE_SECONDS = 24 * 60 * 60;
-/** While the admin is active the cookie is renewed at most this often. */
-const RENEW_AFTER_SECONDS = 5 * 60;
+export const SESSION_COOKIE = SESSION_COOKIES.admin;
+export const CSRF_COOKIE = CSRF_COOKIES.admin;
 
-export interface AdminCredentials {
-  user: string;
-  password: string;
-}
-
-export interface AdminSession {
-  user: string;
-  startedAt: number;
-  seenAt: number;
-}
-
-/** Null until both variables are set. Nobody can sign in then. */
-export function adminCredentials(): AdminCredentials | null {
-  const user = process.env.ADMIN_GATE_USER?.trim();
-  const password = process.env.ADMIN_GATE_PASSWORD;
-  return user && password ? { user, password } : null;
-}
+/** The backend's address. Locally port 4000; on Vercel nothing until `API_INTERNAL_URL` is set. */
+export const apiBase = (): string | null =>
+  process.env.API_INTERNAL_URL || (process.env.VERCEL ? null : 'http://localhost:4000');
 
 /**
  * Lets you open the admin on your own computer without signing in. It only works under "npm run dev":
@@ -41,58 +22,110 @@ export function signInSkipped(): boolean {
   return process.env.NODE_ENV === 'development' && process.env.ADMIN_SKIP_LOGIN === 'true';
 }
 
-const digest = (value: string) => createHash('sha256').update(value).digest();
-const same = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));
-const now = () => Math.floor(Date.now() / 1000);
-
-export function matchesCredentials(credentials: AdminCredentials, user: string, password: string): boolean {
-  const userMatches = same(user.trim().toLowerCase(), credentials.user.toLowerCase());
-  const passwordMatches = same(password, credentials.password);
-  return userMatches && passwordMatches;
+/** The visitor's address and browser, so the API counts and records them, not this server. */
+export interface Visitor {
+  forwardedFor: string | null;
+  userAgent: string | null;
 }
 
-let cachedKey: { source: string; key: Buffer } | null = null;
+export const visitorFrom = (headers: Pick<Headers, 'get'>): Visitor => ({
+  forwardedFor: headers.get('x-forwarded-for'),
+  userAgent: headers.get('user-agent'),
+});
 
-/** Slow to work out on purpose, so a copied cookie is of little help in guessing the password. */
-function signingKey({ user, password }: AdminCredentials): Buffer {
-  const source = `${user}\n${password}`;
-  if (cachedKey?.source !== source) cachedKey = { source, key: scryptSync(source, 'nat-admin-session', 32) };
-  return cachedKey.key;
+export interface ApiAnswer<T> {
+  /** 0 when no usable answer came back. */
+  status: number;
+  data: T | null;
+  error: ErrorEnvelope['error'] | null;
+  /** Cookies the API wants the browser to keep or drop. */
+  setCookies: string[];
 }
 
-const sign = (payload: string, credentials: AdminCredentials) =>
-  createHmac('sha256', signingKey(credentials)).update(payload).digest('base64url');
-
-/** A fresh token. Pass the original start time when renewing, so the 24 hour limit still counts. */
-export function createSessionToken(credentials: AdminCredentials, startedAt = now()): string {
-  const payload = Buffer.from(JSON.stringify({ startedAt, seenAt: now() })).toString('base64url');
-  return `${payload}.${sign(payload, credentials)}`;
+interface ApiRequest {
+  method?: 'GET' | 'POST';
+  body?: object;
+  session?: string;
+  csrf?: string;
+  visitor: Visitor;
 }
 
-/** The session in a cookie, or null when it is missing, altered or out of date. */
-export function readSessionToken(token: string | undefined, credentials: AdminCredentials | null): AdminSession | null {
-  if (!token || !credentials) return null;
-  const [payload, signature, extra] = token.split('.');
-  if (!payload || !signature || extra !== undefined) return null;
-  if (!same(signature, sign(payload, credentials))) return null;
+export async function adminApi<T>(path: string, request: ApiRequest): Promise<ApiAnswer<T>> {
+  const unreachable: ApiAnswer<T> = { status: 0, data: null, error: null, setCookies: [] };
+  const base = apiBase();
+  if (!base) return unreachable;
+  const { method = 'GET', body, session, csrf, visitor } = request;
+  const cookie = [
+    session && `${SESSION_COOKIE}=${encodeURIComponent(session)}`,
+    csrf && `${CSRF_COOKIE}=${encodeURIComponent(csrf)}`,
+  ]
+    .filter(Boolean)
+    .join('; ');
   try {
-    const { startedAt, seenAt } = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Partial<AdminSession>;
-    if (typeof startedAt !== 'number' || typeof seenAt !== 'number') return null;
-    if (now() - seenAt > IDLE_SECONDS || now() - startedAt > ABSOLUTE_SECONDS) return null;
-    return { user: credentials.user, startedAt, seenAt };
+    const response = await fetch(`${base}${API_PREFIX}${path}`, {
+      method,
+      headers: {
+        Accept: 'application/json',
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(cookie ? { Cookie: cookie } : {}),
+        ...(csrf ? { [CSRF_HEADER]: csrf } : {}),
+        ...(visitor.forwardedFor ? { 'X-Forwarded-For': visitor.forwardedFor } : {}),
+        ...(visitor.userAgent ? { 'User-Agent': visitor.userAgent } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000),
+    });
+    const setCookies = response.headers.getSetCookie();
+    const payload = (response.status === 204 ? {} : await response.json().catch(() => null)) as {
+      data?: T;
+      error?: ErrorEnvelope['error'];
+    } | null;
+    if (!payload || response.status >= 500) return unreachable;
+    return { status: response.status, data: payload.data ?? null, error: payload.error ?? null, setCookies };
   } catch {
-    return null;
+    return unreachable;
   }
 }
 
-export const needsRenewal = (session: AdminSession) => now() - session.seenAt > RENEW_AFTER_SECONDS;
+/** Who the cookie belongs to, according to the API. */
+export const whoIsAdmin = (session: string, visitor: Visitor) =>
+  adminApi<User>(apiPaths.adminAuth.me, { session, visitor });
 
-export function sessionCookieOptions(startedAt = now()) {
-  return {
-    httpOnly: true,
-    sameSite: 'lax' as const,
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-    maxAge: Math.max(0, Math.min(IDLE_SECONDS, startedAt + ABSOLUTE_SECONDS - now())),
-  };
+/** A CSRF token for the session (or for signing in). */
+export async function adminCsrf(session: string | undefined, visitor: Visitor): Promise<string | null> {
+  const answer = await adminApi<CsrfTokenResponse>(apiPaths.adminAuth.csrf, { session, visitor });
+  return answer.data?.csrfToken ?? null;
+}
+
+export interface ReceivedCookie {
+  name: string;
+  value: string;
+  options: { path: string; expires?: Date; httpOnly: boolean; secure: boolean; sameSite: 'lax' };
+}
+
+/** The admin's two cookies from the API's `Set-Cookie` lines. Anything else is ignored. */
+export function adminCookies(setCookies: string[]): ReceivedCookie[] {
+  return setCookies.flatMap((line) => {
+    const [pair = '', ...attributes] = line.split(';').map((part) => part.trim());
+    const at = pair.indexOf('=');
+    const name = pair.slice(0, at);
+    if (at < 1 || (name !== SESSION_COOKIE && name !== CSRF_COOKIE)) return [];
+    const find = (key: string) => attributes.find((item) => item.toLowerCase().startsWith(`${key}=`))?.slice(key.length + 1);
+    const has = (key: string) => attributes.some((item) => item.toLowerCase() === key);
+    const expires = find('expires');
+    return [
+      {
+        name,
+        value: decodeURIComponent(pair.slice(at + 1)),
+        options: {
+          path: find('path') ?? '/',
+          expires: expires ? new Date(expires) : undefined,
+          httpOnly: has('httponly'),
+          secure: has('secure'),
+          sameSite: 'lax' as const,
+        },
+      },
+    ];
+  });
 }
