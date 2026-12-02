@@ -217,6 +217,7 @@ export function OrderList({ orders, today }: OrderListProps) {
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <StatusBadge tone={ORDER_STATUS[order.status].tone}>{ORDER_STATUS[order.status].label}</StatusBadge>
                       <StatusBadge tone={PAYMENT_STATUS[order.paymentStatus].tone}>{PAYMENT_STATUS[order.paymentStatus].label}</StatusBadge>
+                      {order.deliveryPending && order.status !== 'cancelled' && <span className="text-xs font-semibold text-warning">Add delivery charge ·</span>}
                       {order.balancePaise > 0 && order.status !== 'cancelled' && (
                         <span className="text-xs font-semibold text-warning">{formatInr(order.balancePaise)} due</span>
                       )}
@@ -275,6 +276,7 @@ export function OrderList({ orders, today }: OrderListProps) {
                         {order.balancePaise > 0 && order.status !== 'cancelled' && (
                           <p className="text-xs font-semibold text-warning">{formatInr(order.balancePaise)} due</p>
                         )}
+                        {order.deliveryPending && order.status !== 'cancelled' && <p className="text-xs font-semibold text-warning">Add delivery charge</p>}
                       </Td>
                       <Td>
                         <StatusBadge tone={ORDER_STATUS[order.status].tone}>{ORDER_STATUS[order.status].label}</StatusBadge>
