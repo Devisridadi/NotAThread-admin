@@ -31,7 +31,16 @@ export function OrderTable({ orders, caption, empty }: { orders: AdminOrder[]; c
           ),
         },
         { header: 'Placed', cell: (order) => formatDate(order.placedAt) },
-        { header: 'Total', align: 'right', cell: (order) => formatInr(order.pricing.totalPaise) },
+        {
+          header: 'Total',
+          align: 'right',
+          cell: (order) => (
+            <>
+              {formatInr(order.pricing.totalPaise)}
+              {order.deliveryPending && order.status !== 'cancelled' && <p className="mt-1 text-xs font-semibold text-warning">Add delivery charge</p>}
+            </>
+          ),
+        },
         {
           header: 'Status',
           cell: (order) => (

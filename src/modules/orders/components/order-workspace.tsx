@@ -1,6 +1,8 @@
 'use client';
 
+import { localityLine } from '@nat/contracts/countries';
 import type { OrderStatus } from '@nat/contracts/enums';
+import { confirmationBlock } from '@nat/contracts/orders';
 import { CalendarDays, ClipboardList, IndianRupee, User } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -70,6 +72,11 @@ export function OrderWorkspace({ order: initial, payments, requestLink, onTotalC
   const total = order.pricing.totalPaise;
   const nextOptions = NEXT_STATUSES[status];
   const finished = status === 'delivered' || status === 'cancelled';
+  const pending = order.deliveryPending;
+  const deliveryText = pending ? 'Not added yet' : deliveryCharge === 0 ? 'Free' : formatInr(deliveryCharge);
+  /** Why the order cannot be confirmed yet. The server checks the same rule. */
+  const unconfirmable =
+    status === 'placed' ? confirmationBlock({ type: order.type, deliveryPending: pending, totalPaise: total, paidPaise: order.paidPaise, refundedPaise: order.refundedPaise }) : null;
   const api = shopPaths.admin;
 
   /** Saves on the server; the screen shows what the server answers, so it never claims a change that did not happen. */
@@ -112,9 +119,7 @@ export function OrderWorkspace({ order: initial, payments, requestLink, onTotalC
           icon={IndianRupee}
           label="Order total"
           value={formatInr(total)}
-          note={`${plural(order.items.reduce((sum, line) => sum + line.quantity, 0), 'item')} · delivery ${
-            deliveryCharge === 0 ? 'free' : formatInr(deliveryCharge)
-          }`}
+          note={`${plural(order.items.reduce((sum, line) => sum + line.quantity, 0), 'item')} · delivery ${deliveryText.toLowerCase()}`}
         />
         <SummaryCard
           icon={User}
@@ -161,6 +166,9 @@ export function OrderWorkspace({ order: initial, payments, requestLink, onTotalC
               </p>
             ) : (
               <div className="flex flex-col gap-4">
+                {unconfirmable && (
+                  <p className="rounded-xl border border-warning/40 bg-warning/5 p-3 text-sm">{unconfirmable}</p>
+                )}
                 <form
                   key={status}
                   {...handle((data) => {
@@ -251,14 +259,14 @@ export function OrderWorkspace({ order: initial, payments, requestLink, onTotalC
                         },
                       ]
                     : []),
-                  { label: 'Delivery', value: deliveryCharge === 0 ? 'Free' : formatInr(deliveryCharge) },
-                  { label: 'Total', value: formatInr(total), strong: true },
+                  { label: 'Delivery', value: deliveryText },
+                  { label: pending ? 'Total before delivery' : 'Total', value: formatInr(total), strong: true },
                 ]}
               />
               {!finished && (
-                <details className="mt-2">
+                <details key={pending ? 'add' : 'change'} className="mt-2" open={pending || undefined}>
                   <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-brand">
-                    Change delivery charge
+                    {pending ? 'Add delivery charge' : 'Change delivery charge'}
                   </summary>
                   <form
                     {...handle((data) => {
@@ -273,20 +281,20 @@ export function OrderWorkspace({ order: initial, payments, requestLink, onTotalC
                             method: 'PATCH',
                             body: { ...deliveryBody(delivery), deliveryChargePaise: amount, reason },
                           }),
-                        'Delivery charge changed and recorded in the audit log',
+                        pending ? 'Delivery charge added. The customer is told the new total.' : 'Delivery charge changed. The customer is told the new total.',
                       );
                     })}
                     className="grid gap-3 pb-2 sm:grid-cols-2"
                   >
                     <TextField
-                      label="New charge (₹)"
+                      label={pending ? 'Delivery charge (₹)' : 'New charge (₹)'}
                       name="charge"
                       required
                       inputMode="decimal"
-                      defaultValue={toRupeeInput(deliveryCharge)}
+                      defaultValue={pending ? '' : toRupeeInput(deliveryCharge)}
                       error={chargeError}
                     />
-                    <TextField label="Reason" name="reason" required hint="Kept in the audit log" />
+                    <TextField label="Reason" name="reason" required defaultValue={pending ? 'Delivery charge quoted' : ''} hint="Kept in the audit log" />
                     <div>
                       <button type="submit" disabled={busy} className={buttonClass('secondary')}>
                         Save charge
@@ -399,7 +407,7 @@ export function OrderWorkspace({ order: initial, payments, requestLink, onTotalC
                 </>
               )}
               <br />
-              {order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.pinCode}
+              {localityLine(order.shippingAddress)}
               <br />
               {formatPhone(order.shippingAddress.phoneE164)}
             </address>

@@ -3,7 +3,7 @@
 import type { PaymentKind, PaymentMethod, PaymentStatus, RefundStatus } from '@nat/contracts/enums';
 import type { PrivateFileUrl } from '@nat/contracts/files';
 import { shopPaths } from '@nat/contracts/paths';
-import { recordPaymentSchema, recordRefundSchema, REFUND_TRANSITIONS, type PaymentLedger } from '@nat/contracts/payments';
+import { PAYMENT_KINDS, recordPaymentSchema, recordRefundSchema, REFUND_TRANSITIONS, type PaymentLedger } from '@nat/contracts/payments';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
@@ -262,8 +262,8 @@ export function PaymentPanel({ ledger: initial, orderType }: PaymentPanelProps) 
             <SelectField
               label="Type"
               name="kind"
-              defaultValue={orderType === 'custom' ? (paidPaise > 0 ? 'balance' : 'advance') : 'cod_collection'}
-              options={Object.entries(KIND).map(([value, label]) => ({ value, label }))}
+              defaultValue={paidPaise > 0 ? 'balance' : orderType === 'custom' ? 'advance' : 'offline'}
+              options={PAYMENT_KINDS.map((value) => ({ value, label: KIND[value] }))}
             />
             <SelectField label="Method" name="method" options={Object.entries(METHOD).map(([value, label]) => ({ value, label }))} />
             <TextField label="Amount (₹)" name="amount" required inputMode="decimal" error={error} hint={`Balance due ${formatInr(balancePaise)}`} />

@@ -217,7 +217,7 @@ export function ContentEditor({ draft: initial, products, collections, offers, r
                   highlights[index] = event.target.value;
                   update({ hero: { ...draft.hero, highlights } });
                 }}
-                hint={index === 2 ? 'Only Visakhapatnam and Anakapalli are confirmed, so avoid "worldwide".' : 'Up to 28 characters'}
+                hint="Up to 28 characters"
               />
             ))}
           </div>

@@ -190,7 +190,7 @@ export function DashboardView({ summary, month, attention, recentOrders, links }
             icon={Wallet}
             label="Still to collect"
             value={formatInr(summary.outstandingPaise)}
-            note={<span className="text-text-muted">Cash on delivery and balances due</span>}
+            note={<span className="text-text-muted">Balances due on open orders</span>}
           />
         </dl>
       </section>

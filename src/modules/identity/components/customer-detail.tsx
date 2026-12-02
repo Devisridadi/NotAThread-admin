@@ -1,5 +1,6 @@
 'use client';
 
+import { localityLine } from '@nat/contracts/countries';
 import { shopPaths } from '@nat/contracts/paths';
 import type { AdminCustomer } from '@nat/contracts/identity/admin';
 import { useRouter } from 'next/navigation';
@@ -88,7 +89,7 @@ export function CustomerDetail({ customer, orders, requests }: CustomerDetailPro
                   </p>
                   <address className="not-italic text-text-muted">
                     {address.recipientName}, {address.line1}
-                    {address.line2 && `, ${address.line2}`}, {address.city} {address.pinCode}
+                    {address.line2 && `, ${address.line2}`}, {localityLine(address)}
                     <br />
                     {formatPhone(address.phoneE164)}
                   </address>

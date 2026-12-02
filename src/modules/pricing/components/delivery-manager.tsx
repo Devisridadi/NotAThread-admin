@@ -109,7 +109,7 @@ export function DeliveryManager({ areas: initialAreas, rules: initialRules, queu
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel
           title="Service areas"
-          description="Customers can check out only to these PIN codes. Codes marked sample are placeholders: confirm the real list before launch."
+          description="These PIN codes have a fixed charge shown at checkout. For every other address, in India or abroad, you add the charge on the order. Codes marked sample are placeholders: confirm the real list before launch."
           flush
         >
           <form
@@ -235,7 +235,7 @@ export function DeliveryManager({ areas: initialAreas, rules: initialRules, queu
                 const pin = text(data, 'pin');
                 const area = areas.find((item) => item.pinCode === pin && item.isActive);
                 if (!PIN.test(pin)) return setCheck({ pin, result: 'That is not a 6-digit PIN code.' });
-                if (!area) return setCheck({ pin, result: `Not served. The customer sees: “${rules.notServiceableMessage}”` });
+                if (!area) return setCheck({ pin, result: `No fixed charge: you add it after the order. The customer sees: “${rules.notServiceableMessage}”` });
                 const free = rules.freeAbovePaise ? ` Free for orders from ${formatInr(rules.freeAbovePaise)}.` : '';
                 setCheck({ pin, result: `Served (${area.city}). Delivery ${formatInr(area.chargePaise)}.${free}` });
               })}
@@ -286,7 +286,7 @@ export function DeliveryManager({ areas: initialAreas, rules: initialRules, queu
                 />
               )}
               <TextAreaField
-                label="Message for PIN codes you do not serve"
+                label="Message for addresses without a fixed charge"
                 name="message"
                 required
                 defaultValue={rules.notServiceableMessage}

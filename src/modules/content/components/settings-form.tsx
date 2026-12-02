@@ -9,11 +9,11 @@ import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
 import { text } from '@/shared/lib/form-text';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { Flash, useFlash } from '@/shared/ui/flash';
-import { CheckboxField, TextField } from '@/shared/ui/form-field';
+import { CheckboxField, TextAreaField, TextField } from '@/shared/ui/form-field';
 import { Panel } from '@/shared/ui/panel';
 import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
 
-type Errors = Partial<Record<'whatsapp' | 'phone' | 'email' | 'instagram' | 'notify' | 'lowStock', string>>;
+type Errors = Partial<Record<'payment' | 'whatsapp' | 'phone' | 'email' | 'instagram' | 'notify' | 'lowStock', string>>;
 
 const local = (e164: string | null) => (e164 ? e164.replace(/^\+91/, '') : '');
 
@@ -38,6 +38,7 @@ export function SettingsForm({ settings: initial, account }: SettingsFormProps) 
       email: text(data, 'email'),
       instagramUrl: text(data, 'instagram'),
       adminNotifyEmail: text(data, 'notify'),
+      paymentInstructions: text(data, 'paymentInstructions'),
       alerts: {
         newOrder: data.get('alertOrder') === 'on',
         newRequest: data.get('alertRequest') === 'on',
@@ -49,7 +50,7 @@ export function SettingsForm({ settings: initial, account }: SettingsFormProps) 
     };
     const checked = settingsSchema.safeParse(body);
     if (!checked.success) {
-      const names: Record<string, keyof Errors> = { whatsappE164: 'whatsapp', phoneE164: 'phone', email: 'email', instagramUrl: 'instagram', adminNotifyEmail: 'notify', lowStockDefault: 'lowStock' };
+      const names: Record<string, keyof Errors> = { whatsappE164: 'whatsapp', phoneE164: 'phone', email: 'email', instagramUrl: 'instagram', adminNotifyEmail: 'notify', paymentInstructions: 'payment', lowStockDefault: 'lowStock' };
       const found: Errors = {};
       for (const issue of checked.error.issues) {
         const name = names[String(issue.path[0])];
@@ -149,6 +150,18 @@ export function SettingsForm({ settings: initial, account }: SettingsFormProps) 
         <p className="mt-4 text-sm text-text-muted">
           Service areas shown to customers: {settings.serviceAreas.join(' and ')}. Change PIN codes in Delivery.
         </p>
+      </Panel>
+
+      <Panel title="How customers pay you" description="Shown on an order only while money is due, and only to that customer.">
+        <TextAreaField
+          label="Payment instructions"
+          name="paymentInstructions"
+          rows={6}
+          maxLength={2000}
+          defaultValue={settings.paymentInstructions}
+          error={errors.payment}
+          hint="For example your UPI ID, bank account with SWIFT code for other countries, or PayPal. While this is empty, customers are asked to contact you."
+        />
       </Panel>
 
       <Panel title="Emails to you" description="Sent by the server when something needs your attention.">
