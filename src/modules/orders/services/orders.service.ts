@@ -1,5 +1,7 @@
 import type { OrderItem, Paise, PriceBreakdown, Uuid } from '@nat/contracts/entities';
 import type { OrderStatus, OrderType, PaymentStatus } from '@nat/contracts/enums';
+import { shopPaths } from '@nat/contracts/paths';
+import { readAsAdmin, readOptionalAsAdmin } from '@/shared/lib/admin-server';
 import type { AdminOrder, DeliveryDetails, OrderCustomer, StatusChange } from '../types/admin-order';
 import { CUSTOMER_CAN_CANCEL } from '../types/labels';
 
@@ -75,6 +77,7 @@ function history(ref: string, status: OrderStatus, placedAt: string, skipProduct
 }
 
 interface Seed {
+  /** Only the delivery fields the sample sets. */
   ref: string;
   customer: keyof typeof CUSTOMERS;
   area: keyof typeof CITY;
@@ -104,7 +107,7 @@ function order(seed: Seed): AdminOrder {
     deliveryChargePaise: area.chargePaise,
     taxPaise: 0,
     totalPaise: subtotalPaise - discountPaise + area.chargePaise,
-    appliedPromotions: seed.coupon ? [{ promotionId: 'promo-welcome', code: seed.coupon, discountPaise }] : [],
+    appliedPromotions: seed.coupon ? [{ promotionId: 'promo-welcome', code: seed.coupon, name: 'Sample offer', target: 'items' as const, discountPaise }] : [],
     deliveryRule: `Area charge, ${area.city}`,
   };
   const paidPaise = seed.payment === 'paid' || seed.payment === 'partially_refunded' ? pricing.totalPaise : (seed.paidPaise ?? 0);
@@ -151,11 +154,17 @@ function order(seed: Seed): AdminOrder {
     allReadyMade: seed.readyMade ?? false,
     delivery: {
       method: 'own',
-      trackingNote: null,
+      carrierName: null,
+      trackingRef: null,
+      trackingUrl: null,
       expectedOn: null,
       deliveryNote: null,
       ...seed.delivery,
     },
+    customerNote: null,
+    appliedPromotions: pricing.appliedPromotions,
+    couponCode: seed.coupon ?? null,
+    deliveryRule: 'area_charge',
   };
 }
 
@@ -188,7 +197,7 @@ const ORDERS: AdminOrder[] = [
   order({
     ref: 'NAT-2611-0007', customer: 'cus-03', area: 'akp', status: 'out_for_delivery', payment: 'unpaid',
     placedAt: '2026-11-14T06:00:00Z', items: [item('bow-mirror-frame', 'Bow Mirror Frame', '30 cm', 4999)],
-    delivery: { method: 'courier', trackingNote: 'Sample courier, docket 000000', expectedOn: '2026-11-29' },
+    delivery: { method: 'courier', carrierName: 'Sample courier', trackingRef: '000000', expectedOn: '2026-11-29' },
   }),
   order({
     ref: 'NAT-2611-0006', customer: 'cus-07', area: 'vsp', status: 'delivered', payment: 'paid', readyMade: true,
@@ -218,19 +227,36 @@ const ORDERS: AdminOrder[] = [
   }),
 ];
 
+/*
+ * Shop orders come from the API. The sample orders above are the ones made from accepted custom and bulk
+ * quotations: they belong to the custom-order work (task 13) and are shown only through their own pages.
+ */
+const SAMPLE_CUSTOM = ORDERS.filter((item) => item.type === 'custom');
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Shop orders, newest first (the latest 100, each complete, in one answer). */
 export async function getOrders(): Promise<AdminOrder[]> {
-  return [...ORDERS].sort((a, b) => b.placedAt.localeCompare(a.placedAt));
+  return (await readAsAdmin<AdminOrder[]>(`${shopPaths.admin.orders}?detail=full&pageSize=100`)).data;
 }
 
 export async function getOrder(ref: string): Promise<AdminOrder | null> {
-  return ORDERS.find((item) => item.ref === ref) ?? null;
+  const real = await readOptionalAsAdmin<AdminOrder>(shopPaths.admin.order(ref));
+  return real?.data ?? SAMPLE_CUSTOM.find((item) => item.ref === ref) ?? null;
 }
 
 export async function getOrdersForCustomer(customerId: Uuid): Promise<AdminOrder[]> {
-  return (await getOrders()).filter((item) => item.userId === customerId);
+  // The customer screens still list sample customers, which have no shop orders.
+  if (!UUID.test(customerId)) return [];
+  return (await readAsAdmin<AdminOrder[]>(`${shopPaths.admin.orders}?detail=full&pageSize=100&customer=${customerId}`)).data;
 }
 
 /** Orders waiting on the admin, for the delivery screen. */
 export async function getDeliveryQueue(): Promise<AdminOrder[]> {
-  return (await getOrders()).filter((item) => item.status === 'ready_for_delivery' || item.status === 'out_for_delivery');
+  const queue = await Promise.all(
+    (['ready_for_delivery', 'out_for_delivery'] as const).map((status) =>
+      readAsAdmin<AdminOrder[]>(`${shopPaths.admin.orders}?detail=full&status=${status}&pageSize=100`),
+    ),
+  );
+  return queue.flatMap((answer) => answer.data);
 }

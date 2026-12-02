@@ -2,8 +2,12 @@
 
 import { CircleCheck, Layers, PackageX, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { formatDateTime, nowIso, plural } from '@/shared/lib/format';
-import { previewSubmit, text } from '@/shared/lib/preview-submit';
+import { shopPaths } from '@nat/contracts/paths';
+import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
+import { formatDateTime, plural } from '@/shared/lib/format';
+import { text } from '@/shared/lib/preview-submit';
+import { useRouter } from 'next/navigation';
+import type { FormEvent } from 'react';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { Flash, useFlash } from '@/shared/ui/flash';
@@ -13,7 +17,7 @@ import { Panel } from '@/shared/ui/panel';
 import { Records } from '@/shared/ui/records';
 import { StageCards } from '@/shared/ui/stage-cards';
 import { StatusBadge } from '@/shared/ui/status-badge';
-import type { MadeToOrderRow, StockMove, StockRow } from '../services/inventory.service';
+import type { MadeToOrderRow, StockMove, StockRow } from '@nat/contracts/inventory';
 
 const MOVE_LABEL: Record<StockMove['kind'], string> = {
   received: 'Received',
@@ -27,7 +31,8 @@ type Level = 'ok' | 'low' | 'out';
 type Filter = 'all' | Level;
 type Sort = 'urgent' | 'name' | 'most';
 
-const available = (row: StockRow) => Math.max(row.onHand - row.reserved, 0);
+/** Orders take their pieces off when they are placed, so what is on hand is what can be sold. */
+const available = (row: StockRow) => row.onHand;
 
 function level(row: StockRow): Level {
   if (available(row) === 0) return 'out';
@@ -51,6 +56,33 @@ export function StockManager({ rows: initialRows, moves: initialMoves, madeToOrd
   const [error, setError] = useState<string | null>(null);
   const [flash, showFlash] = useFlash();
   const formRef = useRef<HTMLFormElement>(null);
+  const router = useRouter();
+  const [problems, setProblems] = useState<string[]>([]);
+
+  /** Saves on the server first; the list shows the level the server reports. */
+  const adjust = async (row: StockRow, body: { kind: string; change: number; reason: string }) => {
+    setProblems([]);
+    try {
+      const saved = await adminRequest<StockRow>(shopPaths.admin.inventoryAdjust(row.variantId), { method: 'POST', body });
+      setRows((list) => list.map((item) => (item.variantId === saved.variantId ? saved : item)));
+      setAdjusting(null);
+      showFlash(`${row.productName} (${row.variantLabel}) is now ${saved.onHand} on hand`);
+      router.refresh();
+    } catch (failure) {
+      setError(problemsOf(failure)[0] ?? null);
+    }
+  };
+
+  const setAccepting = async (row: MadeToOrderRow, accepting: boolean) => {
+    setProblems([]);
+    try {
+      await adminRequest(shopPaths.admin.productAccepting(row.productId), { method: 'POST', body: { accepting } });
+      setMto((list) => list.map((item) => (item.productId === row.productId ? { ...item, accepting } : item)));
+      showFlash(`${row.productName} ${accepting ? 'is taking orders again' : 'is paused'}`);
+    } catch (failure) {
+      setProblems(problemsOf(failure));
+    }
+  };
 
   // Bring the adjustment form into view: the chosen row may be far down the list.
   useEffect(() => {
@@ -94,6 +126,13 @@ export function StockManager({ rows: initialRows, moves: initialMoves, madeToOrd
         ]}
       />
       <Flash message={flash} />
+      {problems.length > 0 && (
+        <div role="alert" className="rounded-xl border border-danger/40 bg-danger/5 p-4 text-sm text-danger">
+          {problems.map((item) => (
+            <p key={item}>{item}</p>
+          ))}
+        </div>
+      )}
 
       <ListCard
         label="Ready-made stock"
@@ -109,8 +148,8 @@ export function StockManager({ rows: initialRows, moves: initialMoves, madeToOrd
         }}
         summary={
           <>
-            Showing <strong className="text-text">{plural(visible.length, 'choice')}</strong>. Available = on hand minus
-            what open orders hold.
+            Showing <strong className="text-text">{plural(visible.length, 'choice')}</strong>. On hand is what is left to sell: orders take
+            their pieces off when they are placed.
           </>
         }
         onClear={
@@ -126,20 +165,19 @@ export function StockManager({ rows: initialRows, moves: initialMoves, madeToOrd
           <form
             ref={formRef}
             id="stock-adjust"
-            {...previewSubmit((data) => {
+            method="post"
+            onSubmit={(event: FormEvent<HTMLFormElement>) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
               const change = Number(text(data, 'change'));
               const reason = text(data, 'reason');
-              const kind = text(data, 'kind') as StockMove['kind'];
+              const kind = text(data, 'kind') as 'received' | 'correction' | 'damaged';
               if (!Number.isInteger(change) || change === 0) return setError('Enter a whole number, such as 5 or -2.');
-              if (current.onHand + change < current.reserved)
-                return setError(`That leaves less than the ${current.reserved} held by open orders.`);
+              if (current.onHand + change < 0) return setError(`There are only ${current.onHand} on hand.`);
               if (reason.length < 5) return setError('Write a reason of at least 5 characters.');
               setError(null);
-              setRows((list) => list.map((row) => (row.sku === current.sku ? { ...row, onHand: row.onHand + change } : row)));
-              setMoves((list) => [{ id: `sm-${Date.now()}`, at: nowIso(), sku: current.sku, change, kind, reason }, ...list]);
-              setAdjusting(null);
-              showFlash(`${current.productName} (${current.variantLabel}) is now ${current.onHand + change} on hand`);
-            })}
+              void adjust(current, { kind, change, reason });
+            }}
             noValidate
             className="grid gap-3 border-b border-border bg-surface-muted/40 p-4 sm:p-5 md:grid-cols-4"
           >
@@ -173,7 +211,7 @@ export function StockManager({ rows: initialRows, moves: initialMoves, madeToOrd
           <Records
             caption="Stock levels"
             rows={visible}
-            rowKey={(row) => row.sku}
+            rowKey={(row) => row.variantId}
             minWidth="52rem"
             columns={[
               {
@@ -188,7 +226,7 @@ export function StockManager({ rows: initialRows, moves: initialMoves, madeToOrd
                 ),
               },
               { header: 'On hand', align: 'right', cell: (row) => row.onHand },
-              { header: 'Held for orders', align: 'right', cell: (row) => row.reserved },
+              { header: 'In open orders', align: 'right', cell: (row) => row.inOpenOrders },
               {
                 header: 'Available',
                 align: 'right',
@@ -245,11 +283,7 @@ export function StockManager({ rows: initialRows, moves: initialMoves, madeToOrd
                 <CheckboxField
                   label="Taking new orders"
                   checked={row.accepting}
-                  onChange={(event) => {
-                    const accepting = event.target.checked;
-                    setMto((list) => list.map((item) => (item.productId === row.productId ? { ...item, accepting } : item)));
-                    showFlash(`${row.productName} ${accepting ? 'is taking orders again' : 'is paused'}`);
-                  }}
+                  onChange={(event) => void setAccepting(row, event.target.checked)}
                 />
               </li>
             ))}

@@ -5,7 +5,6 @@ import { getPaymentsForOrder } from '@/modules/payments';
 import { routes } from '@/shared/lib/routes';
 import { BackLink } from '@/shared/ui/back-link';
 import { Page } from '@/shared/ui/page';
-import { PreviewNotice } from '@/shared/ui/preview-notice';
 import { OrderScreen } from './order-screen';
 
 type Props = { params: Promise<{ ref: string }> };
@@ -23,7 +22,6 @@ export default async function AdminOrderPage({ params }: Props) {
   const customOrderRef = order.customOrderId ? order.customOrderId.replace(/^co-/, '') : null;
   return (
     <Page title={`Order ${order.ref}`} back={<BackLink href={routes.section('orders')}>Orders</BackLink>}>
-      <PreviewNotice />
       <OrderScreen order={order} payments={payments} refunds={refunds} customOrderRef={customOrderRef} />
     </Page>
   );

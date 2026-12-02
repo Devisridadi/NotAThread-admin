@@ -3,7 +3,12 @@
 import { CalendarClock, CircleCheck, History, PauseCircle, Plus, Tags } from 'lucide-react';
 import { useState } from 'react';
 import { formatDate, formatInr, parseRupees, plural, toRupeeInput } from '@/shared/lib/format';
-import { previewSubmit, text } from '@/shared/lib/preview-submit';
+import { shopPaths } from '@nat/contracts/paths';
+import type { Promotion, PromotionKind } from '@nat/contracts/pricing';
+import { useRouter } from 'next/navigation';
+import type { FormEvent } from 'react';
+import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
+import { text } from '@/shared/lib/preview-submit';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { Flash, useFlash } from '@/shared/ui/flash';
@@ -13,7 +18,26 @@ import { Panel } from '@/shared/ui/panel';
 import { Records } from '@/shared/ui/records';
 import { StageCards } from '@/shared/ui/stage-cards';
 import { StatusBadge, type BadgeTone } from '@/shared/ui/status-badge';
-import type { Promotion, PromotionKind } from '../services/pricing.service';
+
+/** What the server stores for an offer (everything but its counters). */
+const toInput = (promo: Promotion) => ({
+  name: promo.name,
+  kind: promo.kind,
+  code: promo.code,
+  discountType: promo.discountType,
+  value: promo.value,
+  minOrderPaise: promo.minOrderPaise,
+  maxDiscountPaise: promo.maxDiscountPaise,
+  startsAt: promo.startsAt,
+  endsAt: promo.endsAt,
+  usageLimit: promo.usageLimit,
+  perCustomerLimit: promo.perCustomerLimit,
+  isActive: promo.isActive,
+  stackable: promo.stackable,
+  showOnLanding: promo.showOnLanding,
+  showOnHome: promo.showOnHome,
+  collectionIds: promo.collectionIds,
+});
 
 const KIND: Record<PromotionKind, string> = {
   coupon: 'Coupon code',
@@ -63,6 +87,24 @@ export function OfferManager({ promotions: initial, collections }: OfferManagerP
   const [errors, setErrors] = useState<string[]>([]);
   const [flash, showFlash] = useFlash();
   const [now] = useState(() => new Date().toISOString());
+  const router = useRouter();
+
+  /** Saves on the server; the list then shows the offer as the server stored it. */
+  const save = async (promo: Promotion, isNew: boolean, done: string): Promise<boolean> => {
+    try {
+      const saved = isNew
+        ? await adminRequest<Promotion>(shopPaths.admin.promotions, { method: 'POST', body: toInput(promo) })
+        : await adminRequest<Promotion>(shopPaths.admin.promotion(promo.id), { method: 'PUT', body: toInput(promo) });
+      setPromos((list) => (isNew ? [saved, ...list] : list.map((item) => (item.id === saved.id ? saved : item))));
+      setErrors([]);
+      showFlash(done);
+      router.refresh();
+      return true;
+    } catch (error) {
+      setErrors(problemsOf(error));
+      return false;
+    }
+  };
 
   const current = editing && editing !== 'new' ? (promos.find((item) => item.id === editing) ?? null) : null;
   const count = (state: State) => promos.filter((item) => stateOf(item, now) === state).length;
@@ -101,7 +143,10 @@ export function OfferManager({ promotions: initial, collections }: OfferManagerP
           <Panel title={current ? `Edit ${current.name}` : 'New offer'}>
             <form
               key={editing}
-              {...previewSubmit((data) => {
+              method="post"
+              onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                event.preventDefault();
+                const data = new FormData(event.currentTarget);
                 const problems: string[] = [];
                 const name = text(data, 'name');
                 const code = text(data, 'code').toUpperCase();
@@ -149,11 +194,12 @@ export function OfferManager({ promotions: initial, collections }: OfferManagerP
                   showOnLanding: data.get('landing') === 'on',
                   showOnHome: data.get('home') === 'on',
                   collectionIds: data.getAll('collections').map(String),
+                  isSample: current?.isSample ?? false,
                 };
-                setPromos((list) => (current ? list.map((item) => (item.id === current.id ? promo : item)) : [promo, ...list]));
-                setEditing(null);
-                showFlash(`${name} saved`);
-              })}
+                void save(promo, !current, `${name} saved`).then((ok) => {
+                  if (ok) setEditing(null);
+                });
+              }}
               noValidate
               className="flex flex-col gap-5"
             >
@@ -384,10 +430,7 @@ export function OfferManager({ promotions: initial, collections }: OfferManagerP
                     <button
                       type="button"
                       className={buttonClass('quiet')}
-                      onClick={() => {
-                        setPromos((list) => list.map((item) => (item.id === promo.id ? { ...item, isActive: !item.isActive } : item)));
-                        showFlash(`${promo.name} ${promo.isActive ? 'paused' : 'turned on'}`);
-                      }}
+                      onClick={() => void save({ ...promo, isActive: !promo.isActive }, false, `${promo.name} ${promo.isActive ? 'paused' : 'turned on'}`)}
                     >
                       {promo.isActive ? 'Pause' : 'Turn on'}
                       <span className="sr-only"> {promo.name}</span>

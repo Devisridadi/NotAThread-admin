@@ -4,7 +4,6 @@ import { getCollections, getProducts, ProductList } from '@/modules/catalog';
 import { routes } from '@/shared/lib/routes';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { Page } from '@/shared/ui/page';
-import { PreviewNotice } from '@/shared/ui/preview-notice';
 
 export const metadata: Metadata = { title: 'Products' };
 
@@ -20,7 +19,6 @@ export default async function AdminProductsPage() {
         </Link>
       }
     >
-      <PreviewNotice />
       <ProductList products={products} collections={collections} />
     </Page>
   );

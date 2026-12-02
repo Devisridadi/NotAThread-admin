@@ -4,6 +4,7 @@ export {
   getCollectionChoices,
   getCollections,
   getProduct,
+  getProductCounts,
   getProductChoices,
   getProducts,
   getSubcategories,

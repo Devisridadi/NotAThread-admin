@@ -3,7 +3,12 @@
 import { Gift, IndianRupee, MapPin, Plus, Truck } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { formatInr, parseRupees, toRupeeInput } from '@/shared/lib/format';
-import { previewSubmit, text } from '@/shared/lib/preview-submit';
+import { shopPaths } from '@nat/contracts/paths';
+import type { DeliveryRules, ServiceArea } from '@nat/contracts/pricing';
+import { useRouter } from 'next/navigation';
+import type { FormEvent } from 'react';
+import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
+import { text } from '@/shared/lib/preview-submit';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
 import { Flash, useFlash } from '@/shared/ui/flash';
@@ -12,7 +17,15 @@ import { Panel } from '@/shared/ui/panel';
 import { Records } from '@/shared/ui/records';
 import { StatusBadge } from '@/shared/ui/status-badge';
 import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
-import type { DeliveryRules, ServiceArea } from '../services/pricing.service';
+
+/** A form handled in the page. */
+const handle = (onValid: (data: FormData, form: HTMLFormElement) => void) => ({
+  method: 'post' as const,
+  onSubmit: (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onValid(new FormData(event.currentTarget), event.currentTarget);
+  },
+});
 
 const PIN = /^[1-9]\d{5}$/;
 
@@ -33,8 +46,31 @@ export function DeliveryManager({ areas: initialAreas, rules: initialRules, queu
   const [check, setCheck] = useState<{ pin: string; result: string } | null>(null);
   const [flash, showFlash] = useFlash();
 
-  const patch = (id: string, change: Partial<ServiceArea>) =>
-    setAreas((list) => list.map((item) => (item.id === id ? { ...item, ...change } : item)));
+  const router = useRouter();
+  const [problems, setProblems] = useState<string[]>([]);
+
+  /** Saves on the server; the list shows what the server stored. */
+  const run = async (work: () => Promise<void>, done: string): Promise<boolean> => {
+    setProblems([]);
+    try {
+      await work();
+      showFlash(done);
+      router.refresh();
+      return true;
+    } catch (error) {
+      setProblems(problemsOf(error));
+      return false;
+    }
+  };
+  const areaBody = (area: ServiceArea, change: Partial<ServiceArea> = {}) => {
+    const next = { ...area, ...change };
+    return { pinCode: next.pinCode, city: next.city, chargePaise: next.chargePaise, isActive: next.isActive };
+  };
+  const saveArea = (area: ServiceArea, change: Partial<ServiceArea>, done: string) =>
+    run(async () => {
+      const saved = await adminRequest<ServiceArea>(shopPaths.admin.serviceArea(area.id), { method: 'PUT', body: areaBody(area, change) });
+      setAreas((list) => list.map((item) => (item.id === saved.id ? saved : item)));
+    }, done);
 
   const active = areas.filter((item) => item.isActive);
   const charges = active.map((item) => item.chargePaise);
@@ -59,6 +95,13 @@ export function DeliveryManager({ areas: initialAreas, rules: initialRules, queu
         />
       </SummaryCards>
       <Flash message={flash} />
+      {problems.length > 0 && (
+        <div role="alert" className="rounded-xl border border-danger/40 bg-danger/5 p-4 text-sm text-danger">
+          {problems.map((item) => (
+            <p key={item}>{item}</p>
+          ))}
+        </div>
+      )}
       <Panel title="Waiting to go out" description="Open an order to add tracking details or mark it delivered." flush>
         {queue}
       </Panel>
@@ -66,11 +109,11 @@ export function DeliveryManager({ areas: initialAreas, rules: initialRules, queu
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel
           title="Service areas"
-          description="Customers can check out only to these PIN codes. Sample codes: confirm the real list before launch."
+          description="Customers can check out only to these PIN codes. Codes marked sample are placeholders: confirm the real list before launch."
           flush
         >
           <form
-            {...previewSubmit((data, form) => {
+            {...handle((data, form) => {
               const pin = text(data, 'pin');
               const city = text(data, 'city');
               const amount = parseRupees(data.get('charge'));
@@ -79,13 +122,14 @@ export function DeliveryManager({ areas: initialAreas, rules: initialRules, queu
               if (!city) return setAddError('Enter the city or area.');
               if (amount === null) return setAddError('Enter the delivery charge in rupees, or 0.');
               setAddError(null);
-              setAreas((list) =>
-                [...list, { id: `sa-${pin}`, pinCode: pin, city, chargePaise: amount, isActive: true }].sort((a, b) =>
-                  a.pinCode.localeCompare(b.pinCode),
-                ),
-              );
-              form.reset();
-              showFlash(`${pin} added`);
+              void run(async () => {
+                const added = await adminRequest<ServiceArea>(shopPaths.admin.serviceAreas, {
+                  method: 'POST',
+                  body: { pinCode: pin, city, chargePaise: amount, isActive: true },
+                });
+                setAreas((list) => [...list, added].sort((a, b) => a.pinCode.localeCompare(b.pinCode)));
+                form.reset();
+              }, `${pin} added`);
             })}
             noValidate
             className="grid gap-3 border-b border-border bg-surface-muted/40 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-start"
@@ -119,11 +163,10 @@ export function DeliveryManager({ areas: initialAreas, rules: initialRules, queu
                 header: 'Charge (₹)',
                 cell: (area) => (
                   <form
-                    {...previewSubmit((data) => {
+                    {...handle((data) => {
                       const amount = parseRupees(data.get('charge'));
                       if (amount === null) return;
-                      patch(area.id, { chargePaise: amount });
-                      showFlash(`${area.pinCode} now costs ${amount === 0 ? 'nothing' : formatInr(amount)}`);
+                      void saveArea(area, { chargePaise: amount }, `${area.pinCode} now costs ${amount === 0 ? 'nothing' : formatInr(amount)}`);
                     })}
                     className="flex items-center justify-end gap-2 md:justify-start"
                   >
@@ -155,10 +198,7 @@ export function DeliveryManager({ areas: initialAreas, rules: initialRules, queu
                     <button
                       type="button"
                       className={buttonClass('secondary')}
-                      onClick={() => {
-                        patch(area.id, { isActive: !area.isActive });
-                        showFlash(`${area.pinCode} ${area.isActive ? 'paused' : 'delivering again'}`);
-                      }}
+                      onClick={() => void saveArea(area, { isActive: !area.isActive }, `${area.pinCode} ${area.isActive ? 'paused' : 'delivering again'}`)}
                     >
                       {area.isActive ? 'Pause' : 'Resume'}
                       <span className="sr-only"> {area.pinCode}</span>
@@ -174,10 +214,12 @@ export function DeliveryManager({ areas: initialAreas, rules: initialRules, queu
                       title={`Remove PIN code ${area.pinCode}?`}
                       description="Customers there can no longer check out. Orders already placed are not affected."
                       confirmLabel="Remove"
-                      onConfirm={() => {
-                        setAreas((list) => list.filter((item) => item.id !== area.id));
-                        showFlash(`${area.pinCode} removed`);
-                      }}
+                      onConfirm={() =>
+                        void run(async () => {
+                          await adminRequest(shopPaths.admin.serviceArea(area.id), { method: 'DELETE' });
+                          setAreas((list) => list.filter((item) => item.id !== area.id));
+                        }, `${area.pinCode} removed`)
+                      }
                     />
                   </>
                 ),
@@ -189,7 +231,7 @@ export function DeliveryManager({ areas: initialAreas, rules: initialRules, queu
         <div className="flex min-w-0 flex-col gap-6">
           <Panel title="Check a PIN code" description="See what a customer would be charged.">
             <form
-              {...previewSubmit((data) => {
+              {...handle((data) => {
                 const pin = text(data, 'pin');
                 const area = areas.find((item) => item.pinCode === pin && item.isActive);
                 if (!PIN.test(pin)) return setCheck({ pin, result: 'That is not a 6-digit PIN code.' });
@@ -216,12 +258,18 @@ export function DeliveryManager({ areas: initialAreas, rules: initialRules, queu
 
           <Panel title="Delivery rules" description="Order of precedence: your change on an order, an offer, a product's free-delivery flag, this order value, then the area charge.">
             <form
-              {...previewSubmit((data) => {
+              {...handle((data) => {
                 const amount = freeOn ? parseRupees(data.get('freeAbove')) : null;
                 if (freeOn && (amount === null || amount === 0)) return setRulesError('Enter the order value in rupees.');
                 setRulesError(null);
-                setRules({ freeAbovePaise: amount, notServiceableMessage: text(data, 'message') });
-                showFlash('Delivery rules saved');
+                void run(async () => {
+                  setRules(
+                    await adminRequest<DeliveryRules>(shopPaths.admin.deliveryRules, {
+                      method: 'PUT',
+                      body: { freeAbovePaise: amount, notServiceableMessage: text(data, 'message') },
+                    }),
+                  );
+                }, 'Delivery rules saved');
               })}
               noValidate
               className="flex flex-col gap-4"

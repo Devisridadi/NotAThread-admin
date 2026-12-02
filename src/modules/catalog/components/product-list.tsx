@@ -1,6 +1,7 @@
 'use client';
 
-import type { Collection, Product } from '@nat/contracts/entities';
+import type { AdminProduct } from '@nat/contracts/catalog';
+import type { Collection } from '@nat/contracts/entities';
 import type { FulfilmentType } from '@nat/contracts/enums';
 import { Archive, CircleCheck, Layers, PackageX, PencilLine } from 'lucide-react';
 import Link from 'next/link';
@@ -20,13 +21,13 @@ import { FULFILMENT_LABELS, lowestPrice, priceText, PRODUCT_STATUS, soldOutCount
 type Filter = 'all' | 'published' | 'soldout' | 'draft' | 'archived';
 type Sort = 'name' | 'cheapest' | 'dearest';
 
-function matches(product: Product, filter: Filter): boolean {
+function matches(product: AdminProduct, filter: Filter): boolean {
   if (filter === 'all') return true;
   if (filter === 'soldout') return product.status === 'published' && soldOutCount(product) > 0;
   return product.status === filter;
 }
 
-export function ProductList({ products, collections }: { products: Product[]; collections: Collection[] }) {
+export function ProductList({ products, collections }: { products: AdminProduct[]; collections: Collection[] }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [collectionId, setCollectionId] = useState('');

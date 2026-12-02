@@ -4,9 +4,22 @@ import type { Collection, Subcategory } from '@nat/contracts/entities';
 import { ArrowDown, ArrowUp, Eye, EyeOff, FolderTree, Layers, Package, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { plural } from '@/shared/lib/format';
-import { previewSubmit, text } from '@/shared/lib/preview-submit';
+import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
+import { text } from '@/shared/lib/preview-submit';
+import { shopPaths } from '@nat/contracts/paths';
+import { useRouter } from 'next/navigation';
+import type { FormEvent } from 'react';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { Flash, useFlash } from '@/shared/ui/flash';
+
+/** A form that is handled in the page. `post` keeps typed values out of the address bar if it is sent too early. */
+const handle = (onValid: (data: FormData, form: HTMLFormElement) => void) => ({
+  method: 'post' as const,
+  onSubmit: (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onValid(new FormData(event.currentTarget), event.currentTarget);
+  },
+});
 import { TextAreaField, TextField } from '@/shared/ui/form-field';
 import { Panel } from '@/shared/ui/panel';
 import { StatusBadge } from '@/shared/ui/status-badge';
@@ -38,11 +51,56 @@ export function CollectionManager({ collections: initial, subcategories: initial
   const [collections, setCollections] = useState(initial);
   const [subs, setSubs] = useState(initialSubs);
   const [flash, showFlash] = useFlash();
+  const [problems, setProblems] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const router = useRouter();
 
-  const patchCollection = (id: string, patch: Partial<Collection>) =>
-    setCollections((list) => list.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-  const patchSub = (id: string, patch: Partial<Subcategory>) =>
-    setSubs((list) => list.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  /** Saves on the server first; the screen changes only when the server has accepted it. */
+  const run = async (work: () => Promise<void>, done: string) => {
+    setBusy(true);
+    setProblems([]);
+    try {
+      await work();
+      showFlash(done);
+      router.refresh();
+    } catch (error) {
+      setProblems(problemsOf(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveCollection = (collection: Collection, patch: Partial<Pick<Collection, 'name' | 'description' | 'isVisible'>>, done: string) =>
+    run(async () => {
+      const next = { ...collection, ...patch };
+      const saved = await adminRequest<Collection>(shopPaths.admin.collection(collection.id), {
+        method: 'PUT',
+        body: { name: next.name, slug: next.slug, description: next.description, imageFileId: collection.image?.id ?? null, isVisible: next.isVisible },
+      });
+      setCollections((list) => list.map((item) => (item.id === saved.id ? saved : item)));
+    }, done);
+
+  const saveSub = (sub: Subcategory, patch: Partial<Pick<Subcategory, 'name' | 'isVisible'>>, done: string) =>
+    run(async () => {
+      const next = { ...sub, ...patch };
+      const saved = await adminRequest<Subcategory>(shopPaths.admin.subcategory(sub.id), {
+        method: 'PUT',
+        body: { collectionId: sub.collectionId, name: next.name, slug: sub.slug, isVisible: next.isVisible },
+      });
+      setSubs((list) => list.map((item) => (item.id === saved.id ? saved : item)));
+    }, done);
+
+  const reorderCollections = (next: Collection[], done: string) =>
+    run(async () => {
+      await adminRequest(shopPaths.admin.collectionsReorder, { method: 'POST', body: { ids: next.map((item) => item.id) } });
+      setCollections(next);
+    }, done);
+
+  const reorderSubs = (collectionId: string, ordered: Subcategory[]) =>
+    run(async () => {
+      await adminRequest(shopPaths.admin.subcategoriesReorder, { method: 'POST', body: { ids: ordered.map((item) => item.id) } });
+      setSubs((list) => [...list.filter((item) => item.collectionId !== collectionId), ...ordered]);
+    }, 'Order saved');
 
   const shown = collections.filter((item) => item.isVisible).length;
   const hiddenSubs = subs.filter((item) => !item.isVisible).length;
@@ -56,6 +114,13 @@ export function CollectionManager({ collections: initial, subcategories: initial
         <SummaryCard icon={Package} label="Products" value={products} note="Across every collection" />
       </SummaryCards>
       <Flash message={flash} />
+      {problems.length > 0 && (
+        <div role="alert" className="rounded-xl border border-danger/40 bg-danger/5 p-4 text-sm text-danger">
+          {problems.map((item) => (
+            <p key={item}>{item}</p>
+          ))}
+        </div>
+      )}
       <ol className="grid items-start gap-4 2xl:grid-cols-2">
         {collections.map((collection, index) => {
           const own = subs.filter((item) => item.collectionId === collection.id);
@@ -72,34 +137,26 @@ export function CollectionManager({ collections: initial, subcategories: initial
                     <button
                       type="button"
                       className={ICON_BUTTON}
-                      disabled={index === 0}
+                      disabled={index === 0 || busy}
                       aria-label={`Move ${collection.name} up`}
-                      onClick={() => {
-                        setCollections((list) => move(list, index, -1));
-                        showFlash(`${collection.name} moved up`);
-                      }}
+                      onClick={() => void reorderCollections(move(collections, index, -1), `${collection.name} moved up`)}
                     >
                       <ArrowUp aria-hidden className="size-4" />
                     </button>
                     <button
                       type="button"
                       className={ICON_BUTTON}
-                      disabled={index === collections.length - 1}
+                      disabled={index === collections.length - 1 || busy}
                       aria-label={`Move ${collection.name} down`}
-                      onClick={() => {
-                        setCollections((list) => move(list, index, 1));
-                        showFlash(`${collection.name} moved down`);
-                      }}
+                      onClick={() => void reorderCollections(move(collections, index, 1), `${collection.name} moved down`)}
                     >
                       <ArrowDown aria-hidden className="size-4" />
                     </button>
                     <button
                       type="button"
                       className={buttonClass('secondary')}
-                      onClick={() => {
-                        patchCollection(collection.id, { isVisible: !collection.isVisible });
-                        showFlash(`${collection.name} ${collection.isVisible ? 'hidden' : 'shown'}`);
-                      }}
+                      disabled={busy}
+                      onClick={() => void saveCollection(collection, { isVisible: !collection.isVisible }, `${collection.name} ${collection.isVisible ? 'hidden' : 'shown'}`)}
                     >
                       {collection.isVisible ? <EyeOff aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
                       {collection.isVisible ? 'Hide' : 'Show'}
@@ -112,11 +169,10 @@ export function CollectionManager({ collections: initial, subcategories: initial
                     Edit name and description
                   </summary>
                   <form
-                    {...previewSubmit((data) => {
+                    {...handle((data) => {
                       const name = text(data, 'name');
                       if (!name) return;
-                      patchCollection(collection.id, { name, description: text(data, 'description') || null });
-                      showFlash(`${name} saved`);
+                      void saveCollection(collection, { name, description: text(data, 'description') || null }, `${name} saved`);
                     })}
                     className="mt-3 grid gap-3 md:grid-cols-2"
                   >
@@ -124,7 +180,7 @@ export function CollectionManager({ collections: initial, subcategories: initial
                     <TextField label="Web address name" name="slug" required defaultValue={collection.slug} readOnly hint="Fixed after launch so links keep working" />
                     <TextAreaField label="Description" name="description" className="md:col-span-2" defaultValue={collection.description ?? ''} />
                     <div>
-                      <button type="submit" className={buttonClass('primary')}>
+                      <button type="submit" disabled={busy} className={buttonClass('primary')}>
                         Save collection
                       </button>
                     </div>
@@ -139,11 +195,10 @@ export function CollectionManager({ collections: initial, subcategories: initial
                     {own.map((sub, subIndex) => (
                       <li key={sub.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
                         <form
-                          {...previewSubmit((data) => {
+                          {...handle((data) => {
                             const name = text(data, 'name');
                             if (!name) return;
-                            patchSub(sub.id, { name });
-                            showFlash(`Renamed to ${name}`);
+                            void saveSub(sub, { name }, `Renamed to ${name}`);
                           })}
                           className="flex min-w-0 grow basis-64 items-center gap-2"
                         >
@@ -163,34 +218,26 @@ export function CollectionManager({ collections: initial, subcategories: initial
                         <button
                           type="button"
                           className={ICON_BUTTON}
-                          disabled={subIndex === 0}
+                          disabled={subIndex === 0 || busy}
                           aria-label={`Move ${sub.name} up`}
-                          onClick={() => {
-                            const others = subs.filter((item) => item.collectionId !== collection.id);
-                            setSubs([...others, ...move(own, subIndex, -1)]);
-                          }}
+                          onClick={() => void reorderSubs(collection.id, move(own, subIndex, -1))}
                         >
                           <ArrowUp aria-hidden className="size-4" />
                         </button>
                         <button
                           type="button"
                           className={ICON_BUTTON}
-                          disabled={subIndex === own.length - 1}
+                          disabled={subIndex === own.length - 1 || busy}
                           aria-label={`Move ${sub.name} down`}
-                          onClick={() => {
-                            const others = subs.filter((item) => item.collectionId !== collection.id);
-                            setSubs([...others, ...move(own, subIndex, 1)]);
-                          }}
+                          onClick={() => void reorderSubs(collection.id, move(own, subIndex, 1))}
                         >
                           <ArrowDown aria-hidden className="size-4" />
                         </button>
                         <button
                           type="button"
                           className={buttonClass('secondary')}
-                          onClick={() => {
-                            patchSub(sub.id, { isVisible: !sub.isVisible });
-                            showFlash(`${sub.name} ${sub.isVisible ? 'hidden' : 'shown'}`);
-                          }}
+                          disabled={busy}
+                          onClick={() => void saveSub(sub, { isVisible: !sub.isVisible }, `${sub.name} ${sub.isVisible ? 'hidden' : 'shown'}`)}
                         >
                           {sub.isVisible ? 'Hide' : 'Show'}
                         </button>
@@ -199,27 +246,22 @@ export function CollectionManager({ collections: initial, subcategories: initial
                   </ul>
                 )}
                 <form
-                  {...previewSubmit((data, form) => {
+                  {...handle((data, form) => {
                     const name = text(data, 'name');
                     if (!name) return;
-                    setSubs((list) => [
-                      ...list,
-                      {
-                        id: `sub-new-${Date.now()}`,
-                        collectionId: collection.id,
-                        slug: slugify(name),
-                        name,
-                        sortOrder: own.length + 1,
-                        isVisible: true,
-                      },
-                    ]);
-                    form.reset();
-                    showFlash(`${name} added to ${collection.name}`);
+                    void run(async () => {
+                      const added = await adminRequest<Subcategory>(shopPaths.admin.subcategories, {
+                        method: 'POST',
+                        body: { collectionId: collection.id, name, slug: slugify(name) },
+                      });
+                      setSubs((list) => [...list, added]);
+                      form.reset();
+                    }, `${name} added to ${collection.name}`);
                   })}
                   className="mt-3 flex flex-wrap items-end gap-2"
                 >
                   <TextField label={`New subcategory in ${collection.name}`} name="name" required className="min-w-0 flex-1" />
-                  <button type="submit" className={buttonClass('secondary')}>
+                  <button type="submit" disabled={busy} className={buttonClass('secondary')}>
                     <Plus aria-hidden className="size-4" />
                     Add
                   </button>

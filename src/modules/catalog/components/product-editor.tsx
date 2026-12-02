@@ -1,10 +1,15 @@
 'use client';
 
-import type { Collection, CustomisationField, Product, ProductVariant, Subcategory } from '@nat/contracts/entities';
+import type { AdminProduct, AdminVariant } from '@nat/contracts/catalog';
+import type { Collection, CustomisationField, Subcategory } from '@nat/contracts/entities';
+import { shopPaths } from '@nat/contracts/paths';
+import { useRouter } from 'next/navigation';
 import type { FulfilmentType } from '@nat/contracts/enums';
 import { Boxes, Check, Circle, Image as ImageIcon, IndianRupee, Plus, Tag, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
+import { adminRequest, problemsOf, uploadPicture } from '@/shared/lib/admin-client';
 import { formatInr, parseRupees, plural, toRupeeInput } from '@/shared/lib/format';
+import { routes } from '@/shared/lib/routes';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
 import { Flash, useFlash } from '@/shared/ui/flash';
@@ -16,6 +21,9 @@ import { FULFILMENT_LABELS, PRODUCT_STATUS } from '../types/labels';
 
 interface VariantRow {
   key: string;
+  /** Set for a choice the shop already has: its stock is changed from Inventory. */
+  id?: string;
+  stockShown?: number | null;
   sku: string;
   size: string;
   colour: string;
@@ -23,18 +31,25 @@ interface VariantRow {
   price: string;
   comparePrice: string;
   stock: string;
+  low: string;
 }
 
 interface PhotoRow {
   key: string;
+  /** Set once the picture is stored and checked by the server. */
+  fileId: string | null;
   name: string;
   url: string;
   alt: string;
+  state: 'uploading' | 'ready' | 'failed';
+  error?: string;
 }
 
-function toRow(variant: ProductVariant): VariantRow {
+function toRow(variant: AdminVariant): VariantRow {
   return {
     key: variant.id,
+    id: variant.id,
+    stockShown: variant.stockQuantity,
     sku: variant.sku,
     size: variant.size ?? '',
     colour: variant.colour ?? '',
@@ -42,6 +57,7 @@ function toRow(variant: ProductVariant): VariantRow {
     price: toRupeeInput(variant.pricePaise),
     comparePrice: variant.comparePricePaise === null ? '' : toRupeeInput(variant.comparePricePaise),
     stock: variant.stockQuantity === null ? '' : String(variant.stockQuantity),
+    low: String(variant.lowStockThreshold),
   };
 }
 
@@ -56,7 +72,7 @@ function slugify(value: string): string {
 }
 
 interface ProductEditorProps {
-  product: Product;
+  product: AdminProduct;
   collections: Collection[];
   subcategories: Subcategory[];
   isNew: boolean;
@@ -72,8 +88,11 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
   const [type, setType] = useState<FulfilmentType>(product.fulfilmentType);
   const [leadTime, setLeadTime] = useState(product.leadTimeDays === null ? '' : String(product.leadTimeDays));
   const [featured, setFeatured] = useState(product.isFeatured);
-  const [freeDelivery, setFreeDelivery] = useState(false);
+  const [freeDelivery, setFreeDelivery] = useState(product.freeDelivery);
+  const [showStock, setShowStock] = useState(product.showStock);
   const [status, setStatus] = useState(product.status);
+  const [saving, setSaving] = useState(false);
+  const router = useRouter();
   const [variants, setVariants] = useState<VariantRow[]>(product.variants.map(toRow));
   const [fields, setFields] = useState<(CustomisationField & { rowKey: string; optionsText: string })[]>(
     product.customisationFields.map((field) => ({
@@ -82,7 +101,9 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
       optionsText: field.options?.join(', ') ?? '',
     })),
   );
-  const [photos, setPhotos] = useState<PhotoRow[]>([]);
+  const [photos, setPhotos] = useState<PhotoRow[]>(() =>
+    product.images.map((image) => ({ key: image.id, fileId: image.id, name: image.alt ?? 'Photo', url: image.thumbUrl ?? image.url, alt: image.alt ?? '', state: 'ready' as const })),
+  );
   const [errors, setErrors] = useState<string[]>([]);
   const [flash, showFlash] = useFlash();
 
@@ -105,20 +126,96 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
       if (needsPrice && parseRupees(row.price) === null) problems.push(`${label}: the price must be a rupee amount.`);
       if (row.comparePrice && parseRupees(row.comparePrice) === null)
         problems.push(`${label}: the "was" price must be a rupee amount.`);
-      if (tracksStock && !/^\d+$/.test(row.stock)) problems.push(`${label}: stock must be a whole number.`);
+      if (tracksStock && !row.id && !/^\d+$/.test(row.stock)) problems.push(`${label}: stock must be a whole number.`);
     });
     if (type === 'made_to_order' && leadTime && !/^\d+$/.test(leadTime)) problems.push('Lead time must be whole days.');
     photos.forEach((photo, index) => {
+      if (photo.state === 'uploading') problems.push(`Photo ${index + 1} is still uploading. Wait a moment.`);
+      if (photo.state === 'failed') problems.push(`Photo ${index + 1} could not be uploaded. Remove it or try again.`);
       if (!photo.alt.trim()) problems.push(`Photo ${index + 1}: describe the photo for people who cannot see it.`);
     });
     setErrors(problems);
     return problems.length === 0;
   };
 
-  const save = (nextStatus: Product['status'], message: string) => {
-    if (!validate()) return;
-    setStatus(nextStatus);
-    showFlash(message);
+  /** The product as the server stores it: prices in paise, stock only for new choices. */
+  const payload = () => ({
+    name: name.trim(),
+    slug: slug.trim(),
+    description: description.trim(),
+    collectionId,
+    subcategoryId: subcategoryId || null,
+    fulfilmentType: type,
+    leadTimeDays: type === 'made_to_order' && /^\d+$/.test(leadTime) ? Number(leadTime) : null,
+    customisationFields: fields.map((field) => ({
+      key: field.key,
+      label: field.label.trim(),
+      type: field.type,
+      required: field.required,
+      ...(field.type === 'select' ? { options: field.optionsText.split(',').map((item) => item.trim()).filter(Boolean) } : {}),
+    })),
+    freeDelivery,
+    showStock,
+    isFeatured: featured,
+    variants: variants.map((row) => ({
+      ...(row.id ? { id: row.id } : {}),
+      sku: row.sku.trim(),
+      size: row.size.trim() || null,
+      colour: row.colour.trim() || null,
+      design: row.design.trim() || null,
+      pricePaise: parseRupees(row.price) ?? 0,
+      comparePricePaise: row.comparePrice ? parseRupees(row.comparePrice) : null,
+      openingStock: !row.id && /^\d+$/.test(row.stock) ? Number(row.stock) : 0,
+      lowStockThreshold: /^\d+$/.test(row.low) ? Number(row.low) : 0,
+    })),
+    images: photos.filter((photo) => photo.fileId).map((photo) => ({ fileId: photo.fileId!, alt: photo.alt.trim() })),
+  });
+
+  /** Saves, then publishes or unpublishes when that is what was asked. Nothing changes on screen until the server agrees. */
+  const save = async (nextStatus: AdminProduct['status'], message: string) => {
+    if (saving || !validate()) return;
+    setSaving(true);
+    try {
+      let saved = isNew
+        ? await adminRequest<AdminProduct>(shopPaths.admin.products, { method: 'POST', body: payload() })
+        : await adminRequest<AdminProduct>(shopPaths.admin.product(product.id), { method: 'PUT', body: payload() });
+      if (nextStatus !== saved.status) {
+        const action = nextStatus === 'published' ? 'publish' : nextStatus === 'archived' ? 'archive' : 'unpublish';
+        saved = await adminRequest<AdminProduct>(shopPaths.admin.productAction(saved.id, action), { method: 'POST' });
+      }
+      setStatus(saved.status);
+      setErrors([]);
+      showFlash(message);
+      if (isNew) router.push(routes.product(saved.id));
+      else router.refresh();
+    } catch (error) {
+      setErrors(problemsOf(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const archive = async () => {
+    try {
+      const saved = await adminRequest<AdminProduct>(shopPaths.admin.productAction(product.id, 'archive'), { method: 'POST' });
+      setStatus(saved.status);
+      showFlash('Product archived');
+      router.refresh();
+    } catch (error) {
+      setErrors(problemsOf(error));
+    }
+  };
+
+  const addPhotos = (files: File[]) => {
+    for (const file of files) {
+      const key = newKey('photo');
+      setPhotos((rows) => [...rows, { key, fileId: null, name: file.name, url: URL.createObjectURL(file), alt: '', state: 'uploading' }]);
+      uploadPicture(file, 'product').then(
+        (done) => setPhotos((rows) => rows.map((row) => (row.key === key ? { ...row, fileId: done.fileId, url: done.url, state: 'ready' } : row))),
+        (error: unknown) =>
+          setPhotos((rows) => rows.map((row) => (row.key === key ? { ...row, state: 'failed', error: problemsOf(error)[0] } : row))),
+      );
+    }
   };
 
   const prices = variants.map((row) => parseRupees(row.price)).filter((value): value is number => value !== null);
@@ -140,7 +237,7 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
   ];
 
   return (
-    <form method="post" onSubmit={(event) => event.preventDefault()} noValidate className="flex flex-col gap-6">
+    <form method="post" onSubmit={(event: FormEvent) => event.preventDefault()} noValidate className="flex flex-col gap-6">
       {/* Saving stays in reach while scrolling a long product. */}
       <div className="z-20 flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 shadow-sm sm:sticky sm:top-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -157,16 +254,16 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
           <Flash message={flash} />
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={buttonClass('primary')} onClick={() => save(status, 'Changes saved')}>
+          <button type="button" className={buttonClass('primary')} disabled={saving} onClick={() => void save(status, 'Changes saved')}>
             {isNew ? 'Save as draft' : 'Save changes'}
           </button>
           {status !== 'published' && (
-            <button type="button" className={buttonClass('secondary')} onClick={() => save('published', 'Product published')}>
+            <button type="button" className={buttonClass('secondary')} disabled={saving} onClick={() => void save('published', 'Product published')}>
               Publish
             </button>
           )}
           {status === 'published' && (
-            <button type="button" className={buttonClass('secondary')} onClick={() => save('draft', 'Product unpublished')}>
+            <button type="button" className={buttonClass('secondary')} disabled={saving} onClick={() => void save('draft', 'Product unpublished')}>
               Unpublish
             </button>
           )}
@@ -178,10 +275,7 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
               title={`Archive ${name || 'this product'}?`}
               description="It disappears from the shop and from carts. Past orders keep their details. You can restore it later."
               confirmLabel="Archive product"
-              onConfirm={() => {
-                setStatus('archived');
-                showFlash('Product archived');
-              }}
+              onConfirm={() => void archive()}
             />
           )}
         </div>
@@ -259,7 +353,7 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
 
           <Panel
             title="Photos"
-            description="The first photo is the main one. Uploads go to storage once the API exists."
+            description="The first photo is the main one. Pictures are checked, resized and stripped of camera details before they are shown."
           >
             <label className={buttonClass('secondary', 'cursor-pointer')}>
               <Plus aria-hidden className="size-4" />
@@ -270,11 +364,7 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
                 multiple
                 className="sr-only"
                 onChange={(event) => {
-                  const files = Array.from(event.target.files ?? []);
-                  setPhotos((rows) => [
-                    ...rows,
-                    ...files.map((file) => ({ key: newKey('photo'), name: file.name, url: URL.createObjectURL(file), alt: '' })),
-                  ]);
+                  addPhotos(Array.from(event.target.files ?? []));
                   event.target.value = '';
                 }}
               />
@@ -291,7 +381,9 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
                       <p className="truncate text-xs text-text-muted">
                         {index === 0 ? 'Main photo · ' : ''}
                         {photo.name}
+                        {photo.state === 'uploading' && ' · uploading…'}
                       </p>
+                      {photo.state === 'failed' && <p role="alert" className="text-xs font-semibold text-danger">{photo.error}</p>}
                       <TextField
                         label="Photo description"
                         required
@@ -339,6 +431,7 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
                       price: '',
                       comparePrice: '',
                       stock: tracksStock ? '0' : '',
+                      low: '0',
                     },
                   ])
                 }
@@ -375,14 +468,32 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
                           value={row.comparePrice}
                           onChange={(e) => updateVariant(row.key, { comparePrice: e.target.value })}
                         />
+                        {tracksStock &&
+                          (row.id ? (
+                            <div>
+                              <p className="mb-1 text-sm font-semibold">Stock</p>
+                              <p className="min-h-12 rounded-2xl bg-surface-muted px-3 py-3 text-sm">
+                                {row.stockShown ?? 0} on hand
+                                <span className="block text-xs text-text-muted">Change it from Inventory, with a reason.</span>
+                              </p>
+                            </div>
+                          ) : (
+                            <TextField
+                              label="Opening stock"
+                              required
+                              inputMode="numeric"
+                              hint="Later changes are made in Inventory"
+                              value={row.stock}
+                              onChange={(e) => updateVariant(row.key, { stock: e.target.value })}
+                            />
+                          ))}
                         {tracksStock && (
                           <TextField
-                            label="Stock"
-                            required
+                            label="Low at"
                             inputMode="numeric"
-                            hint="Change it later from Inventory"
-                            value={row.stock}
-                            onChange={(e) => updateVariant(row.key, { stock: e.target.value })}
+                            hint="Warn when this few are left"
+                            value={row.low}
+                            onChange={(e) => updateVariant(row.key, { low: e.target.value })}
                           />
                         )}
                       </div>
@@ -527,6 +638,12 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
                 hint="Can be picked for the landing and customer home pages."
                 checked={featured}
                 onChange={(event) => setFeatured(event.target.checked)}
+              />
+              <CheckboxField
+                label="Show how many are left"
+                hint="Customers see the number in stock on the product page."
+                checked={showStock}
+                onChange={(event) => setShowStock(event.target.checked)}
               />
               <CheckboxField
                 label="Free delivery"

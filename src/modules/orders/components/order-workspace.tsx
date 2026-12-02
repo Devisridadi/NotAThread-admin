@@ -3,9 +3,12 @@
 import type { OrderStatus } from '@nat/contracts/enums';
 import { CalendarDays, ClipboardList, IndianRupee, User } from 'lucide-react';
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
-import { formatDate, formatDateTime, formatInr, formatPhone, nowIso, parseRupees, plural, toRupeeInput } from '@/shared/lib/format';
-import { previewSubmit, text } from '@/shared/lib/preview-submit';
+import { useRouter } from 'next/navigation';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
+import { shopPaths } from '@nat/contracts/paths';
+import { formatDate, formatDateTime, formatInr, formatPhone, parseRupees, plural, toRupeeInput } from '@/shared/lib/format';
+import { text } from '@/shared/lib/preview-submit';
 import { routes } from '@/shared/lib/routes';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
@@ -17,7 +20,7 @@ import { StatusBadge } from '@/shared/ui/status-badge';
 import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
 import { SummaryList } from '@/shared/ui/summary-list';
 import { Timeline } from '@/shared/ui/timeline';
-import type { AdminOrder, DeliveryDetails, InternalNote, StatusChange } from '../types/admin-order';
+import type { AdminOrder, StatusChange } from '../types/admin-order';
 import { CUSTOMER_CAN_CANCEL, DELIVERY_METHOD, NEXT_STATUSES, NEXT_STEP, ORDER_STATUS, ORDER_TYPE } from '../types/labels';
 import { OrderProgress } from './order-progress';
 
@@ -30,28 +33,67 @@ interface OrderWorkspaceProps {
   onTotalChange?: (totalPaise: number) => void;
 }
 
+/** What the delivery form sends back, so saving a charge does not clear the details. */
+const deliveryBody = (delivery: AdminOrder['delivery']) => ({
+  method: delivery.method,
+  expectedOn: delivery.expectedOn,
+  carrierName: delivery.carrierName,
+  trackingRef: delivery.trackingRef,
+  trackingUrl: delivery.trackingUrl,
+  deliveryNote: delivery.deliveryNote,
+});
+
 const BY_LABEL: Record<StatusChange['by'], string> = { admin: 'Admin', customer: 'Customer', system: 'System' };
 
-export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: OrderWorkspaceProps) {
-  const [status, setStatus] = useState<OrderStatus>(order.status);
-  const [history, setHistory] = useState(order.history);
-  const [notes, setNotes] = useState<InternalNote[]>(order.notes);
-  const [deliveryCharge, setDeliveryCharge] = useState(order.pricing.deliveryChargePaise);
-  const [chargeLog, setChargeLog] = useState<{ id: string; at: string; title: string; detail: string }[]>([]);
-  const [delivery, setDelivery] = useState<DeliveryDetails>(order.delivery);
+/** A form that is handled in the page. `post` keeps typed values out of the address bar if it is sent too early. */
+const handle = (onValid: (data: FormData, form: HTMLFormElement) => void) => ({
+  method: 'post' as const,
+  onSubmit: (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onValid(new FormData(event.currentTarget), event.currentTarget);
+  },
+});
+
+export function OrderWorkspace({ order: initial, payments, requestLink, onTotalChange }: OrderWorkspaceProps) {
+  const router = useRouter();
+  const [order, setOrder] = useState<AdminOrder>(initial);
+  const [problems, setProblems] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
   const [chargeError, setChargeError] = useState<string | null>(null);
-  const [cancelReason, setCancelReason] = useState(order.cancelReason);
   const [flash, showFlash] = useFlash();
 
-  const total = order.pricing.subtotalPaise - order.pricing.discountPaise + deliveryCharge + order.pricing.taxPaise;
+  const { status, history, notes, delivery } = order;
+  const deliveryCharge = order.pricing.deliveryChargePaise;
+  const cancelReason = order.cancelReason;
+  const total = order.pricing.totalPaise;
   const nextOptions = NEXT_STATUSES[status];
   const finished = status === 'delivered' || status === 'cancelled';
+  const api = shopPaths.admin;
 
-  const changeStatus = (to: OrderStatus, note: string | null) => {
-    setHistory((rows) => [...rows, { id: `h-${Date.now()}`, at: nowIso(), from: status, to, note, by: 'admin' }]);
-    setStatus(to);
-    showFlash(`Status changed to ${ORDER_STATUS[to].label}. The customer is notified by email.`);
+  /** Saves on the server; the screen shows what the server answers, so it never claims a change that did not happen. */
+  const act = async (call: () => Promise<AdminOrder>, done: string): Promise<boolean> => {
+    setBusy(true);
+    setProblems([]);
+    try {
+      const next = await call();
+      setOrder(next);
+      onTotalChange?.(next.pricing.totalPaise);
+      showFlash(done);
+      router.refresh();
+      return true;
+    } catch (error) {
+      setProblems(problemsOf(error));
+      return false;
+    } finally {
+      setBusy(false);
+    }
   };
+
+  const changeStatus = (to: OrderStatus, note: string | null) =>
+    act(
+      () => adminRequest<AdminOrder>(api.orderStatus(order.id), { method: 'POST', body: { toStatus: to, reason: note } }),
+      `Status changed to ${ORDER_STATUS[to].label}.`,
+    );
 
   return (
     <div className="flex flex-col gap-6">
@@ -99,11 +141,18 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
         />
       </SummaryCards>
       <Flash message={flash} />
+      {problems.length > 0 && (
+        <div role="alert" className="rounded-xl border border-danger/40 bg-danger/5 p-4 text-sm text-danger">
+          {problems.map((item) => (
+            <p key={item}>{item}</p>
+          ))}
+        </div>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-w-0 flex-col gap-6">
 
-          <Panel title="Status" description="Each change is recorded and the customer gets an email.">
+          <Panel title="Status" description="Each change is recorded in the history.">
             {finished ? (
               <p className="text-sm text-text-muted">
                 {status === 'delivered' ? 'This order is complete.' : `Cancelled. Reason: ${cancelReason ?? 'not given'}`}
@@ -112,10 +161,10 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
               <div className="flex flex-col gap-4">
                 <form
                   key={status}
-                  {...previewSubmit((data) => {
+                  {...handle((data) => {
                     const to = text(data, 'status') as OrderStatus;
                     if (!to) return;
-                    changeStatus(to, text(data, 'note') || null);
+                    void changeStatus(to, text(data, 'note') || null);
                   })}
                   className="grid gap-3 sm:grid-cols-2"
                 >
@@ -126,7 +175,7 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
                   />
                   <TextField label="Message to the customer" name="note" hint="Shown in their order history" />
                   <div className="sm:col-span-2">
-                    <button type="submit" className={buttonClass('primary')}>
+                    <button type="submit" disabled={busy} className={buttonClass('primary')}>
                       Update status
                     </button>
                   </div>
@@ -145,15 +194,16 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
                     title={`Cancel order ${order.ref}?`}
                     description={
                       <>
-                        The customer is told by email. Stock for ready-made items goes back to inventory. Record any refund in
-                        Payments afterwards.
+                        The customer is told by email. Stock for ready-made items goes back to inventory.
                       </>
                     }
                     confirmLabel="Cancel order"
-                    onConfirm={(reason) => {
-                      setCancelReason(reason);
-                      changeStatus('cancelled', reason);
-                    }}
+                    onConfirm={(reason) =>
+                      void act(
+                        () => adminRequest<AdminOrder>(api.orderCancel(order.id), { method: 'POST', body: { reason } }),
+                        'Order cancelled. Its stock went back.',
+                      )
+                    }
                   />
                 </div>
               </div>
@@ -209,24 +259,20 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
                     Change delivery charge
                   </summary>
                   <form
-                    {...previewSubmit((data) => {
+                    {...handle((data) => {
                       const amount = parseRupees(data.get('charge'));
                       const reason = text(data, 'reason');
                       if (amount === null) return setChargeError('Enter a rupee amount, such as 150 or 0 for free.');
                       if (reason.length < 5) return setChargeError('Write a reason of at least 5 characters.');
                       setChargeError(null);
-                      setChargeLog((rows) => [
-                        ...rows,
-                        {
-                          id: `c-${Date.now()}`,
-                          at: nowIso(),
-                          title: `Delivery charge ${formatInr(deliveryCharge)} → ${formatInr(amount)}`,
-                          detail: reason,
-                        },
-                      ]);
-                      setDeliveryCharge(amount);
-                      onTotalChange?.(order.pricing.subtotalPaise - order.pricing.discountPaise + amount);
-                      showFlash('Delivery charge changed and recorded in the audit log');
+                      void act(
+                        () =>
+                          adminRequest<AdminOrder>(api.orderDelivery(order.id), {
+                            method: 'PATCH',
+                            body: { ...deliveryBody(delivery), deliveryChargePaise: amount, reason },
+                          }),
+                        'Delivery charge changed and recorded in the audit log',
+                      );
                     })}
                     className="grid gap-3 pb-2 sm:grid-cols-2"
                   >
@@ -240,7 +286,7 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
                     />
                     <TextField label="Reason" name="reason" required hint="Kept in the audit log" />
                     <div>
-                      <button type="submit" className={buttonClass('secondary')}>
+                      <button type="submit" disabled={busy} className={buttonClass('secondary')}>
                         Save charge
                       </button>
                     </div>
@@ -252,14 +298,22 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
 
           <Panel title="Delivery" description="Tracked by hand until a delivery partner is connected.">
             <form
-              {...previewSubmit((data) => {
-                setDelivery({
-                  method: text(data, 'method') as DeliveryDetails['method'],
-                  trackingNote: text(data, 'tracking') || null,
-                  expectedOn: text(data, 'expected') || null,
-                  deliveryNote: text(data, 'deliveryNote') || null,
-                });
-                showFlash('Delivery details saved');
+              {...handle((data) => {
+                void act(
+                  () =>
+                    adminRequest<AdminOrder>(api.orderDelivery(order.id), {
+                      method: 'PATCH',
+                      body: {
+                        method: text(data, 'method'),
+                        expectedOn: text(data, 'expected') || null,
+                        carrierName: text(data, 'carrier') || null,
+                        trackingRef: text(data, 'tracking') || null,
+                        trackingUrl: text(data, 'trackingUrl') || null,
+                        deliveryNote: text(data, 'deliveryNote') || null,
+                      },
+                    }),
+                  'Delivery details saved',
+                );
               })}
               className="grid gap-3 sm:grid-cols-2"
             >
@@ -270,12 +324,15 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
                 options={Object.entries(DELIVERY_METHOD).map(([value, label]) => ({ value, label }))}
               />
               <TextField label="Expected on" name="expected" type="date" defaultValue={delivery.expectedOn ?? ''} />
+              <TextField label="Courier or person delivering" name="carrier" defaultValue={delivery.carrierName ?? ''} hint="The customer sees this." />
+              <TextField label="Tracking number" name="tracking" defaultValue={delivery.trackingRef ?? ''} hint="The customer sees this." />
               <TextField
-                label="Tracking details"
-                name="tracking"
+                label="Tracking link"
+                name="trackingUrl"
+                type="url"
                 className="sm:col-span-2"
-                defaultValue={delivery.trackingNote ?? ''}
-                hint="Courier name and docket number, or who is delivering. The customer sees this."
+                defaultValue={delivery.trackingUrl ?? ''}
+                hint="Starts with https://. The customer sees this."
               />
               <TextAreaField
                 label="Delivery note"
@@ -285,7 +342,7 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
                 hint="For example where it was left. The customer sees this."
               />
               <div>
-                <button type="submit" className={buttonClass('secondary')}>
+                <button type="submit" disabled={busy} className={buttonClass('secondary')}>
                   Save delivery details
                 </button>
               </div>
@@ -294,18 +351,18 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
 
           <Panel title="Internal notes" description="Only admins see these. Customers never do.">
             <form
-              {...previewSubmit((data, form) => {
+              {...handle((data, form) => {
                 const body = text(data, 'note');
                 if (!body) return;
-                setNotes((rows) => [...rows, { id: `n-${Date.now()}`, at: nowIso(), body }]);
-                form.reset();
-                showFlash('Note added');
+                void act(() => adminRequest<AdminOrder>(api.orderNotes(order.id), { method: 'POST', body: { body } }), 'Note added').then((ok) => {
+                  if (ok) form.reset();
+                });
               })}
               className="flex flex-col gap-3"
             >
               <TextAreaField label="New note" name="note" required />
               <div>
-                <button type="submit" className={buttonClass('secondary')}>
+                <button type="submit" disabled={busy} className={buttonClass('secondary')}>
                   Add note
                 </button>
               </div>
@@ -363,7 +420,6 @@ export function OrderWorkspace({ order, payments, requestLink, onTotalChange }: 
                   detail: row.note,
                   by: BY_LABEL[row.by],
                 })),
-                ...chargeLog.map((row) => ({ ...row, by: 'Admin' })),
               ]}
             />
           </Panel>

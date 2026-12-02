@@ -4,7 +4,6 @@ import { getCollections, getProduct, getSubcategories, ProductEditor } from '@/m
 import { routes } from '@/shared/lib/routes';
 import { BackLink } from '@/shared/ui/back-link';
 import { Page } from '@/shared/ui/page';
-import { PreviewNotice } from '@/shared/ui/preview-notice';
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -19,7 +18,6 @@ export default async function EditProductPage({ params }: Props) {
   const [collections, subcategories] = await Promise.all([getCollections(), getSubcategories()]);
   return (
     <Page title={product.name} back={<BackLink href={routes.section('products')}>Products</BackLink>}>
-      <PreviewNotice />
       <ProductEditor product={product} collections={collections} subcategories={subcategories} isNew={false} />
     </Page>
   );
