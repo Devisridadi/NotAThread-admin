@@ -1,44 +1,10 @@
-import type { CustomOrder, IsoDateTime, QuotationVersion } from '@nat/contracts/entities';
 import type { CustomOrderStatus, QuotationStatus } from '@nat/contracts/enums';
+import type { AdminRequest } from '@nat/contracts/requests';
 import { daysBetween, plural } from '@/shared/lib/format';
 import type { BadgeTone } from '@/shared/ui/status-badge';
 
-/*
- * Admin-only shapes, not in @nat/contracts yet. Add them there (in backend) before the admin
- * request endpoints are built (ARCHITECTURE.md 0.12, rule 14).
- */
-
-export interface RequestCustomer {
-  id: string;
-  name: string;
-  email: string;
-  phoneE164: string | null;
-}
-
-export interface RequestMessage {
-  id: string;
-  at: IsoDateTime;
-  from: 'customer' | 'admin';
-  body: string;
-}
-
-export interface RequestEvent {
-  id: string;
-  at: IsoDateTime;
-  title: string;
-  detail: string | null;
-}
-
-export interface AdminRequest extends CustomOrder {
-  customer: RequestCustomer;
-  collectionName: string | null;
-  quotations: QuotationVersion[];
-  messages: RequestMessage[];
-  notes: { id: string; at: IsoDateTime; body: string }[];
-  events: RequestEvent[];
-  /** Order number once the accepted quotation became an order. */
-  orderRef: string | null;
-}
+/** The admin's request shapes live in the shared contracts (backend/src/contracts/requests.ts). */
+export type { AdminRequest, AdminRequestMessage, RequestCustomer, RequestEvent } from '@nat/contracts/requests';
 
 export const REQUEST_STATUS: Record<CustomOrderStatus, { label: string; tone: BadgeTone }> = {
   submitted: { label: 'New', tone: 'info' },
@@ -80,7 +46,7 @@ export function nextStep(status: CustomOrderStatus, orderRef: string | null): st
     case 'quoted':
       return 'Wait for the customer';
     case 'accepted':
-      return orderRef ? `Follow order ${orderRef}` : 'Create the order';
+      return orderRef ? `Follow order ${orderRef}` : 'Nothing';
     case 'rejected':
     case 'expired':
       return 'Send a new price, or leave closed';

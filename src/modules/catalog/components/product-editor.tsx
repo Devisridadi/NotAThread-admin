@@ -76,9 +76,11 @@ interface ProductEditorProps {
   collections: Collection[];
   subcategories: Subcategory[];
   isNew: boolean;
+  /** The low-stock warning a new variant starts with (Settings). */
+  lowStockDefault: number;
 }
 
-export function ProductEditor({ product, collections, subcategories, isNew }: ProductEditorProps) {
+export function ProductEditor({ product, collections, subcategories, isNew, lowStockDefault }: ProductEditorProps) {
   const [name, setName] = useState(product.name);
   const [slug, setSlug] = useState(product.slug);
   const [slugTouched, setSlugTouched] = useState(!isNew);
@@ -431,7 +433,7 @@ export function ProductEditor({ product, collections, subcategories, isNew }: Pr
                       price: '',
                       comparePrice: '',
                       stock: tracksStock ? '0' : '',
-                      low: '0',
+                      low: String(lowStockDefault),
                     },
                   ])
                 }

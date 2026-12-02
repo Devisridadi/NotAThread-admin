@@ -1,9 +1,13 @@
 'use client';
 
 import { CircleCheck, Layers, Plus, TriangleAlert } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { formatDateTime, formatInr, nowIso, parseRupees, plural } from '@/shared/lib/format';
-import { previewSubmit, text } from '@/shared/lib/preview-submit';
+import { materialMoveSchema, materialSchema, MATERIAL_UNITS, type Material, type MaterialMove, type MaterialRegisterView } from '@nat/contracts/inventory';
+import { shopPaths } from '@nat/contracts/paths';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
+import { formatDateTime, formatInr, parseRupees, plural } from '@/shared/lib/format';
+import { text } from '@/shared/lib/form-text';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { Flash, useFlash } from '@/shared/ui/flash';
@@ -13,7 +17,6 @@ import { Panel } from '@/shared/ui/panel';
 import { Records } from '@/shared/ui/records';
 import { StageCards } from '@/shared/ui/stage-cards';
 import { StatusBadge } from '@/shared/ui/status-badge';
-import type { Material, MaterialMove } from '../services/inventory.service';
 
 const CATEGORY: Record<Material['category'], string> = {
   yarn: 'Yarn',
@@ -31,7 +34,13 @@ const MOVE: Record<MaterialMove['kind'], string> = {
   correction: 'Correction',
 };
 
-const UNITS: Material['unit'][] = ['kg', 'm', 'sq m', 'piece', 'litre'];
+const handle = (onValid: (data: FormData) => void) => ({
+  method: 'post' as const,
+  onSubmit: (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onValid(new FormData(event.currentTarget));
+  },
+});
 
 type Filter = 'all' | 'reorder' | 'enough';
 type Sort = 'urgent' | 'name' | 'value';
@@ -44,8 +53,10 @@ const needsReorder = (item: Material) => item.onHand <= item.reorderAt;
 const worth = (item: Material) => Math.round(item.onHand * item.costPerUnitPaise);
 
 export function MaterialRegister({ materials: initial, moves: initialMoves }: { materials: Material[]; moves: MaterialMove[] }) {
+  const router = useRouter();
   const [materials, setMaterials] = useState(initial);
   const [moves, setMoves] = useState(initialMoves);
+  const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('urgent');
@@ -66,6 +77,25 @@ export function MaterialRegister({ materials: initial, moves: initialMoves }: { 
   };
 
   const name = (id: string) => materials.find((item) => item.id === id)?.name ?? id;
+
+  /** Saves on the server; the register shown is the one it answers with. */
+  const save = async (path: string, body: object, done: string) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await adminRequest<MaterialRegisterView>(path, { method: 'POST', body });
+      setMaterials(next.materials);
+      setMoves(next.moves);
+      setOpen(null);
+      showFlash(done);
+      router.refresh();
+    } catch (failure) {
+      setError(problemsOf(failure).join(' '));
+    } finally {
+      setBusy(false);
+    }
+  };
   const low = materials.filter(needsReorder).length;
   const stockValue = materials.reduce((sum, item) => sum + worth(item), 0);
   const spentThisMonth = moves
@@ -106,43 +136,21 @@ export function MaterialRegister({ materials: initial, moves: initialMoves }: { 
             <Panel title="Record a purchase or use">
               <form
                 key={open.materialId ?? 'any'}
-                {...previewSubmit((data) => {
-                  const materialId = text(data, 'material');
+                {...handle((data) => {
+                  const material = materials.find((item) => item.id === text(data, 'material'));
                   const kind = text(data, 'kind') as MaterialMove['kind'];
                   const amount = Number(text(data, 'amount'));
-                  const material = materials.find((item) => item.id === materialId);
-                  if (!material) return;
-                  if (!Number.isFinite(amount) || amount <= 0) return setError('Enter a quantity above 0, such as 0.5.');
-                  const change = kind === 'purchase' ? amount : kind === 'correction' ? amount : -amount;
-                  if (material.onHand + change < 0) return setError(`Only ${qty(material.onHand)} ${material.unit} in store.`);
-                  const cost = kind === 'purchase' ? parseRupees(data.get('cost')) : null;
-                  if (kind === 'purchase' && cost === null) return setError('Enter what the purchase cost in rupees.');
-                  setMaterials((list) =>
-                    list.map((item) =>
-                      item.id === materialId
-                        ? {
-                            ...item,
-                            onHand: Math.round((item.onHand + change) * 100) / 100,
-                            costPerUnitPaise: cost ? Math.round(cost / amount) : item.costPerUnitPaise,
-                          }
-                        : item,
-                    ),
-                  );
-                  setMoves((list) => [
-                    {
-                      id: `mm-${Date.now()}`,
-                      at: nowIso(),
-                      materialId,
-                      change,
-                      kind,
-                      note: text(data, 'note') || null,
-                      costPaise: cost,
-                      orderRef: text(data, 'order') || null,
-                    },
-                    ...list,
-                  ]);
-                  show(null);
-                  showFlash(`${MOVE[kind]} ${qty(amount)} ${material.unit} of ${material.name}`);
+                  if (!material) return setError('Choose a material.');
+                  const body = {
+                    kind,
+                    quantity: text(data, 'amount') === '' ? 0 : amount,
+                    costPaise: kind === 'purchase' ? parseRupees(data.get('cost')) : null,
+                    orderRef: text(data, 'order') || null,
+                    note: text(data, 'note') || null,
+                  };
+                  const checked = materialMoveSchema.safeParse(body);
+                  if (!checked.success) return setError(checked.error.issues[0]?.message ?? 'Check the details.');
+                  void save(shopPaths.admin.materialMoves(material.id), body, `${MOVE[kind]} ${qty(amount)} ${material.unit} of ${material.name}`);
                 })}
                 noValidate
                 className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
@@ -157,9 +165,9 @@ export function MaterialRegister({ materials: initial, moves: initialMoves }: { 
                 <TextField label="Quantity" name="amount" required inputMode="decimal" error={error} />
                 <TextField label="Total cost (₹)" name="cost" inputMode="decimal" hint="Only for purchases" />
                 <TextField label="For order" name="order" placeholder="NAT-2611-0010" hint="Only for use on an order" />
-                <TextField label="Note" name="note" />
+                <TextField label="Note" name="note" hint="Needed for waste and corrections. A correction may be negative." />
                 <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
-                  <button type="submit" className={buttonClass('primary')}>
+                  <button type="submit" disabled={busy} className={buttonClass('primary')}>
                     Save
                   </button>
                   <button type="button" className={buttonClass('secondary')} onClick={() => show(null)}>
@@ -171,40 +179,32 @@ export function MaterialRegister({ materials: initial, moves: initialMoves }: { 
           ) : (
             <Panel title="Add a material">
               <form
-                {...previewSubmit((data) => {
-                  const label = text(data, 'name');
-                  const reorderAt = Number(text(data, 'reorder'));
+                {...handle((data) => {
                   const cost = parseRupees(data.get('cost'));
-                  if (!label) return setError('Enter a name.');
-                  if (!Number.isFinite(reorderAt) || reorderAt < 0) return setError('Reorder level must be 0 or more.');
+                  const body = {
+                    name: text(data, 'name'),
+                    category: text(data, 'category') || 'yarn',
+                    unit: text(data, 'unit') || 'kg',
+                    reorderAt: Number(text(data, 'reorder')),
+                    costPerUnitPaise: cost ?? -1,
+                    supplier: text(data, 'supplier') || null,
+                  };
                   if (cost === null) return setError('Enter the cost per unit in rupees.');
-                  setMaterials((list) => [
-                    ...list,
-                    {
-                      id: `mat-new-${Date.now()}`,
-                      name: label,
-                      category: text(data, 'category') as Material['category'],
-                      unit: text(data, 'unit') as Material['unit'],
-                      onHand: 0,
-                      reorderAt,
-                      costPerUnitPaise: cost,
-                      supplier: text(data, 'supplier') || null,
-                    },
-                  ]);
-                  show(null);
-                  showFlash(`${label} added. Record a purchase to put it in store.`);
+                  const checked = materialSchema.safeParse(body);
+                  if (!checked.success) return setError(checked.error.issues[0]?.message ?? 'Check the details.');
+                  void save(shopPaths.admin.materials, body, `${body.name} added. Record a purchase to put it in store.`);
                 })}
                 noValidate
                 className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
               >
                 <TextField label="Name" name="name" required error={error} />
                 <SelectField label="Type" name="category" options={Object.entries(CATEGORY).map(([value, label]) => ({ value, label }))} />
-                <SelectField label="Unit" name="unit" options={UNITS.map((unit) => ({ value: unit, label: unit }))} />
+                <SelectField label="Unit" name="unit" options={MATERIAL_UNITS.map((unit) => ({ value: unit, label: unit }))} />
                 <TextField label="Reorder at" name="reorder" required inputMode="decimal" defaultValue="1" />
                 <TextField label="Cost per unit (₹)" name="cost" required inputMode="decimal" />
                 <TextField label="Supplier" name="supplier" />
                 <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
-                  <button type="submit" className={buttonClass('primary')}>
+                  <button type="submit" disabled={busy} className={buttonClass('primary')}>
                     Add material
                   </button>
                   <button type="button" className={buttonClass('secondary')} onClick={() => show(null)}>

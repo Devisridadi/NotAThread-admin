@@ -22,7 +22,8 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { formatInr, plural } from '@/shared/lib/format';
 import { Panel } from '@/shared/ui/panel';
-import { METHOD_LABEL, type Summary } from '../types/summary';
+import type { ReportSummary } from '@nat/contracts/reporting';
+import { METHOD_LABEL, monthBefore, stagesOf } from '../types/summary';
 import { MonthlyChart } from './monthly-chart';
 
 export type AttentionKind = 'order' | 'request' | 'review' | 'stock' | 'material' | 'enquiry' | 'email';
@@ -49,7 +50,9 @@ const ATTENTION_ICON: Record<AttentionKind, LucideIcon> = {
 };
 
 interface DashboardViewProps {
-  summary: Summary;
+  summary: ReportSummary;
+  /** This month in India, YYYY-MM. */
+  month: string;
   attention: AttentionItem[];
   /** Latest orders, composed by the page from the orders module. */
   recentOrders: ReactNode;
@@ -91,11 +94,12 @@ function Kpi({ icon: Icon, label, value, note }: KpiProps) {
   );
 }
 
-export function DashboardView({ summary, attention, recentOrders, links }: DashboardViewProps) {
+export function DashboardView({ summary, month, attention, recentOrders, links }: DashboardViewProps) {
   const waiting = attention.filter((item) => item.count > 0);
-  const thisMonth = summary.months.at(-1);
-  const lastMonth = summary.months.at(-2);
-  const kept = summary.orders - summary.cancelled;
+  const thisMonth = summary.months.find((item) => item.key === month);
+  const lastMonth = summary.months.find((item) => item.key === monthBefore(month));
+  const at = stagesOf(summary);
+  const { kept } = at;
   // Whole rupees: paise on an average only add noise.
   const average = kept > 0 ? Math.round(summary.salesPaise / kept / 100) * 100 : 0;
   const owed = summary.collectedPaise + summary.outstandingPaise;
@@ -103,11 +107,11 @@ export function DashboardView({ summary, attention, recentOrders, links }: Dashb
   const topRevenue = summary.bestSellers[0]?.revenuePaise ?? 1;
 
   const stages = [
-    { label: 'To confirm', count: summary.pending, icon: Receipt, hint: 'Placed, waiting for you' },
-    { label: 'Being made', count: summary.making, icon: Hammer, hint: 'In production or checking' },
-    { label: 'Delivery', count: summary.delivering, icon: Truck, hint: 'Ready or on the way' },
-    { label: 'Delivered', count: summary.completed, icon: CircleCheck, hint: 'Finished' },
-    { label: 'Cancelled', count: summary.cancelled, icon: XCircle, hint: 'Not going ahead' },
+    { label: 'To confirm', count: at.pending, icon: Receipt, hint: 'Placed, waiting for you' },
+    { label: 'Being made', count: at.making, icon: Hammer, hint: 'In production or checking' },
+    { label: 'Delivery', count: at.delivering, icon: Truck, hint: 'Ready or on the way' },
+    { label: 'Delivered', count: at.completed, icon: CircleCheck, hint: 'Finished' },
+    { label: 'Cancelled', count: at.cancelled, icon: XCircle, hint: 'Not going ahead' },
   ];
 
   return (
@@ -174,7 +178,7 @@ export function DashboardView({ summary, attention, recentOrders, links }: Dashb
             icon={ShoppingBag}
             label="Orders this month"
             value={String(thisMonth?.orders ?? 0)}
-            note={<span className="text-text-muted">{lastMonth ? `${lastMonth.orders} last month` : 'First month'}</span>}
+            note={<span className="text-text-muted">{lastMonth ? `${lastMonth.orders} last month` : 'None last month'}</span>}
           />
           <Kpi
             icon={Receipt}
@@ -231,7 +235,7 @@ export function DashboardView({ summary, attention, recentOrders, links }: Dashb
           <MonthlyChart months={summary.months} title="Sales by month" />
         </Panel>
 
-        <Panel title="Payments" description="All orders since June 2026.">
+        <Panel title="Payments" description="All orders so far.">
           <p className="text-sm text-text-muted">Collected so far</p>
           <p className="text-3xl font-semibold tabular-nums">{formatInr(summary.collectedPaise)}</p>
           <div className="mt-3" aria-hidden>
@@ -274,13 +278,14 @@ export function DashboardView({ summary, attention, recentOrders, links }: Dashb
 
         <Panel
           title="Best sellers"
-          description="By sales value since June 2026."
+          description="By sales value, all orders so far."
           actions={
             <Link href={links.products} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand hover:underline">
               Products <ArrowRight aria-hidden className="size-4" />
             </Link>
           }
         >
+          {summary.bestSellers.length === 0 && <p className="text-sm text-text-muted">No sales yet.</p>}
           <ol className="flex flex-col gap-4">
             {summary.bestSellers.slice(0, 5).map((row, index) => (
               <li key={row.product}>

@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Eye, EyeOff, FolderTree, Layers, Package, Plus } fr
 import { useState } from 'react';
 import { plural } from '@/shared/lib/format';
 import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
-import { text } from '@/shared/lib/preview-submit';
+import { text } from '@/shared/lib/form-text';
 import { shopPaths } from '@nat/contracts/paths';
 import { useRouter } from 'next/navigation';
 import type { FormEvent } from 'react';

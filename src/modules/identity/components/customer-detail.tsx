@@ -1,14 +1,16 @@
 'use client';
 
+import { shopPaths } from '@nat/contracts/paths';
+import type { AdminCustomer } from '@nat/contracts/identity/admin';
+import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
+import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
 import { formatDate, formatDateTime, formatPhone } from '@/shared/lib/format';
-import { buttonClass } from '@/shared/ui/button-styles';
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
 import { Flash, useFlash } from '@/shared/ui/flash';
 import { Panel } from '@/shared/ui/panel';
 import { StatusBadge } from '@/shared/ui/status-badge';
 import { SummaryList } from '@/shared/ui/summary-list';
-import type { AdminCustomer } from '../services/identity.service';
 
 interface CustomerDetailProps {
   customer: AdminCustomer;
@@ -18,13 +20,34 @@ interface CustomerDetailProps {
 }
 
 export function CustomerDetail({ customer, orders, requests }: CustomerDetailProps) {
+  const router = useRouter();
   const [status, setStatus] = useState(customer.status);
   const [flash, showFlash] = useFlash();
+  const [problems, setProblems] = useState<string[]>([]);
+
+  /** Both actions are recorded in the audit log with their reason. */
+  const act = async (call: () => Promise<AdminCustomer>, done: string) => {
+    setProblems([]);
+    try {
+      setStatus((await call()).status);
+      showFlash(done);
+      router.refresh();
+    } catch (error) {
+      setProblems(problemsOf(error));
+    }
+  };
+  const change = (next: 'active' | 'disabled', reason: string, done: string) =>
+    void act(() => adminRequest<AdminCustomer>(shopPaths.admin.customerStatus(customer.id), { method: 'PATCH', body: { status: next, reason } }), done);
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-6">
         <Flash message={flash} />
+        {problems.length > 0 && (
+          <p role="alert" className="rounded-xl border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-danger">
+            {problems.join(' ')}
+          </p>
+        )}
         <Panel title="Orders" flush>
           {orders}
         </Panel>
@@ -76,14 +99,20 @@ export function CustomerDetail({ customer, orders, requests }: CustomerDetailPro
         </Panel>
         <Panel title="Account">
           <div className="flex flex-col gap-3">
-            {customer.hasPassword && (
-              <button
-                type="button"
-                className={buttonClass('secondary')}
-                onClick={() => showFlash(`A password reset link would be emailed to ${customer.email}`)}
-              >
-                Send password reset email
-              </button>
+            {customer.hasPassword && status === 'active' && (
+              <ConfirmDialog
+                trigger="Send password reset email"
+                requireReason
+                title="Send a password reset link?"
+                description={`The link goes to ${customer.email}. It works once, for 30 minutes.`}
+                confirmLabel="Send the link"
+                onConfirm={(reason) =>
+                  void act(
+                    () => adminRequest<AdminCustomer>(shopPaths.admin.customerReset(customer.id), { method: 'POST', body: { reason } }),
+                    `A reset link is on its way to ${customer.email}.`,
+                  )
+                }
+              />
             )}
             {status === 'active' ? (
               <ConfirmDialog
@@ -94,10 +123,7 @@ export function CustomerDetail({ customer, orders, requests }: CustomerDetailPro
                 title={`Disable ${customer.name}'s account?`}
                 description="They are signed out everywhere and cannot sign in or order. Their orders stay as they are."
                 confirmLabel="Disable account"
-                onConfirm={() => {
-                  setStatus('disabled');
-                  showFlash('Account disabled and recorded in the audit log');
-                }}
+                onConfirm={(reason) => change('disabled', reason, 'Account disabled and recorded in the audit log')}
               />
             ) : (
               <ConfirmDialog
@@ -105,10 +131,7 @@ export function CustomerDetail({ customer, orders, requests }: CustomerDetailPro
                 requireReason
                 title={`Enable ${customer.name}'s account again?`}
                 confirmLabel="Enable account"
-                onConfirm={() => {
-                  setStatus('active');
-                  showFlash('Account enabled');
-                }}
+                onConfirm={(reason) => change('active', reason, 'Account enabled')}
               />
             )}
           </div>

@@ -1,9 +1,12 @@
 'use client';
 
+import { shopPaths } from '@nat/contracts/paths';
 import { ArrowLeft, CircleCheck, Inbox, Layers, Mail, MailPlus, Reply } from 'lucide-react';
-import { useState } from 'react';
-import { formatDateTime, formatPhone, nowIso, plural } from '@/shared/lib/format';
-import { previewSubmit, text } from '@/shared/lib/preview-submit';
+import { useRouter } from 'next/navigation';
+import { useState, type FormEvent } from 'react';
+import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
+import { formatDateTime, formatPhone, plural } from '@/shared/lib/format';
+import { text } from '@/shared/lib/form-text';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { Flash, useFlash } from '@/shared/ui/flash';
@@ -13,7 +16,7 @@ import { SearchBox } from '@/shared/ui/search-box';
 import { StageCards } from '@/shared/ui/stage-cards';
 import { StatusBadge, type BadgeTone } from '@/shared/ui/status-badge';
 import { Timeline } from '@/shared/ui/timeline';
-import type { Enquiry } from '../services/content.service';
+import type { Enquiry } from '@nat/contracts/content/site';
 
 const STATUS: Record<Enquiry['status'], { label: string; tone: BadgeTone }> = {
   new: { label: 'New', tone: 'info' },
@@ -39,8 +42,25 @@ export function EnquiryInbox({ enquiries: initial }: { enquiries: Enquiry[] }) {
     return !q || `${item.subject} ${item.name} ${item.email} ${item.message}`.toLowerCase().includes(q);
   });
   const current = enquiries.find((item) => item.id === selected) ?? null;
-  const patch = (id: string, change: Partial<Enquiry>) =>
-    setEnquiries((list) => list.map((item) => (item.id === id ? { ...item, ...change } : item)));
+  const router = useRouter();
+  const [problems, setProblems] = useState<string[]>([]);
+
+  /** Saves on the server; the message shown is the one it answers with. */
+  const act = async (call: () => Promise<Enquiry>, done: string): Promise<boolean> => {
+    setProblems([]);
+    try {
+      const saved = await call();
+      setEnquiries((list) => list.map((item) => (item.id === saved.id ? saved : item)));
+      showFlash(done);
+      router.refresh();
+      return true;
+    } catch (error) {
+      setProblems(problemsOf(error));
+      return false;
+    }
+  };
+  const setStatus = (id: string, status: Enquiry['status'], done: string) =>
+    void act(() => adminRequest<Enquiry>(shopPaths.admin.enquiry(id), { method: 'PATCH', body: { status } }), done);
 
   return (
     <div className="flex flex-col gap-6">
@@ -60,6 +80,11 @@ export function EnquiryInbox({ enquiries: initial }: { enquiries: Enquiry[] }) {
         ]}
       />
       <Flash message={flash} />
+      {problems.length > 0 && (
+        <p role="alert" className="rounded-xl border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-danger">
+          {problems.join(' ')}
+        </p>
+      )}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Panel flush className={reading ? 'hidden lg:block' : ''}>
           <div className="border-b border-border p-4">
@@ -124,10 +149,7 @@ export function EnquiryInbox({ enquiries: initial }: { enquiries: Enquiry[] }) {
                 <button
                   type="button"
                   className={buttonClass('secondary')}
-                  onClick={() => {
-                    patch(current.id, { status: 'replied' });
-                    showFlash('Marked as replied');
-                  }}
+                  onClick={() => setStatus(current.id, 'replied', 'Marked as replied')}
                 >
                   Mark replied
                 </button>
@@ -136,10 +158,7 @@ export function EnquiryInbox({ enquiries: initial }: { enquiries: Enquiry[] }) {
                 <button
                   type="button"
                   className={buttonClass('secondary')}
-                  onClick={() => {
-                    patch(current.id, { status: 'closed' });
-                    showFlash('Enquiry closed');
-                  }}
+                  onClick={() => setStatus(current.id, 'closed', 'Enquiry closed')}
                 >
                   Close
                 </button>
@@ -147,10 +166,7 @@ export function EnquiryInbox({ enquiries: initial }: { enquiries: Enquiry[] }) {
                 <button
                   type="button"
                   className={buttonClass('secondary')}
-                  onClick={() => {
-                    patch(current.id, { status: 'new' });
-                    showFlash('Enquiry reopened');
-                  }}
+                  onClick={() => setStatus(current.id, 'new', 'Enquiry reopened')}
                 >
                   Reopen
                 </button>
@@ -158,13 +174,15 @@ export function EnquiryInbox({ enquiries: initial }: { enquiries: Enquiry[] }) {
             </div>
             <h3 className="mt-6 font-sans text-sm font-semibold">Internal notes</h3>
             <form
-              {...previewSubmit((data, form) => {
-                const body = text(data, 'note');
+              key={current.id}
+              method="post"
+              onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                event.preventDefault();
+                const form = event.currentTarget;
+                const body = text(new FormData(form), 'note');
                 if (!body) return;
-                patch(current.id, { notes: [...current.notes, { id: `n-${Date.now()}`, at: nowIso(), body }] });
-                form.reset();
-                showFlash('Note added');
-              })}
+                void act(() => adminRequest<Enquiry>(shopPaths.admin.enquiryNotes(current.id), { method: 'POST', body: { body } }), 'Note added').then((ok) => ok && form.reset());
+              }}
               className="mt-2 flex flex-col gap-3"
             >
               <TextAreaField label="New note" name="note" required rows={2} />

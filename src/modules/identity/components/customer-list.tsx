@@ -12,7 +12,7 @@ import { Records } from '@/shared/ui/records';
 import { StageCards } from '@/shared/ui/stage-cards';
 import { StatusBadge } from '@/shared/ui/status-badge';
 import { Thumb } from '@/shared/ui/thumb';
-import type { AdminCustomer } from '../services/identity.service';
+import type { AdminCustomer } from '@nat/contracts/identity/admin';
 
 export interface CustomerStats {
   orders: number;

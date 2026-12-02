@@ -5,7 +5,7 @@ export {
   getCollections,
   getProduct,
   getProductCounts,
-  getProductChoices,
+  getProductChoices, getProductPhotos,
   getProducts,
   getSubcategories,
 } from './services/catalog.service';

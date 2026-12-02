@@ -1,7 +1,10 @@
 'use client';
 
 import { Clock, Mail, MailCheck, MailWarning } from 'lucide-react';
+import { shopPaths } from '@nat/contracts/paths';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
 import { formatDateTime, plural } from '@/shared/lib/format';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { EmptyState } from '@/shared/ui/empty-state';
@@ -26,10 +29,28 @@ const matches = (item: EmailLogEntry, filter: Filter) =>
   filter === 'all' || (filter === 'problems' ? problem(item) : item.status === filter);
 
 export function EmailLog({ entries: initial }: { entries: EmailLogEntry[] }) {
+  const router = useRouter();
   const [entries, setEntries] = useState(initial);
+  const [problems, setProblems] = useState<string[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [flash, showFlash] = useFlash();
+
+  const sendAgain = async (item: EmailLogEntry) => {
+    setBusy(item.id);
+    setProblems([]);
+    try {
+      const saved = await adminRequest<EmailLogEntry>(shopPaths.admin.emailRetry(item.id), { method: 'POST' });
+      setEntries((list) => list.map((row) => (row.id === saved.id ? saved : row)));
+      showFlash(`“${item.subject}” queued to send again`);
+      router.refresh();
+    } catch (error) {
+      setProblems(problemsOf(error));
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const count = (key: Filter) => entries.filter((item) => matches(item, key)).length;
   const visible = entries.filter((item) => {
@@ -59,6 +80,11 @@ export function EmailLog({ entries: initial }: { entries: EmailLogEntry[] }) {
         ]}
       />
       <Flash message={flash} />
+      {problems.length > 0 && (
+        <p role="alert" className="rounded-xl border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-danger">
+          {problems.join(' ')}
+        </p>
+      )}
       <ListCard
         label="Email log"
         search={{ label: 'Search emails', value: query, onChange: setQuery, placeholder: 'Subject or order number' }}
@@ -110,14 +136,12 @@ export function EmailLog({ entries: initial }: { entries: EmailLogEntry[] }) {
                 header: 'Resend',
                 action: true,
                 cell: (item) =>
-                  item.status === 'failed' ? (
+                  item.canRetry ? (
                     <button
                       type="button"
+                      disabled={busy === item.id}
                       className={buttonClass('secondary', 'whitespace-nowrap')}
-                      onClick={() => {
-                        setEntries((list) => list.map((row) => (row.id === item.id ? { ...row, status: 'queued', error: null } : row)));
-                        showFlash(`“${item.subject}” queued to send again`);
-                      }}
+                      onClick={() => void sendAgain(item)}
                     >
                       Send again<span className="sr-only">: {item.subject}</span>
                     </button>

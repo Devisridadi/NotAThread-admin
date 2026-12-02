@@ -50,6 +50,18 @@ export async function getCollectionChoices(): Promise<{ value: Uuid; label: stri
   return (await getCollections()).map((item) => ({ value: item.id, label: item.name }));
 }
 
+/** The main photo of each published product, for the content editor's featured pieces. */
+export async function getProductPhotos(): Promise<Record<string, { url: string; alt: string; cutout: boolean; fileId: string }>> {
+  return Object.fromEntries(
+    (await getProducts()).flatMap((item) => {
+      const image = item.images[0];
+      return item.status === 'published' && image
+        ? [[item.id, { url: image.thumbUrl ?? image.url, alt: image.alt ?? item.name, cutout: image.transparent ?? false, fileId: image.id }] as const]
+        : [];
+    }),
+  );
+}
+
 /** An empty product for the "New product" screen. */
 export function blankProduct(firstCollectionId: Uuid): AdminProduct {
   return {

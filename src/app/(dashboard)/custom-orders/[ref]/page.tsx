@@ -5,7 +5,6 @@ import { todayInput } from '@/shared/lib/format';
 import { routes } from '@/shared/lib/routes';
 import { BackLink } from '@/shared/ui/back-link';
 import { Page } from '@/shared/ui/page';
-import { PreviewNotice } from '@/shared/ui/preview-notice';
 
 type Props = { params: Promise<{ ref: string }> };
 
@@ -19,7 +18,6 @@ export default async function AdminCustomOrderPage({ params }: Props) {
   if (!request) notFound();
   return (
     <Page title={`Request ${request.ref}`} back={<BackLink href={routes.section('custom-orders')}>Custom orders</BackLink>}>
-      <PreviewNotice />
       <RequestWorkspace request={request} today={todayInput()} />
     </Page>
   );

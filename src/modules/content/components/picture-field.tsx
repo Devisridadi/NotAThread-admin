@@ -72,6 +72,7 @@ export function PictureField({ label, picture, original, onChange, frame, descri
     setWarning(notes.join(' ') || null);
     onChange({
       url,
+      file,
       fileName: file.name,
       alt: picture?.alt ?? '',
       // A JPG always has a background, so it fills its shape.

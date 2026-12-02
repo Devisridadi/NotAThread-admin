@@ -1,8 +1,11 @@
 'use client';
 
 import type { OrderType } from '@nat/contracts/enums';
-import { Download, IndianRupee, Receipt, ShoppingBag, Wallet } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { shopPaths } from '@nat/contracts/paths';
+import type { ReportSummary, SalesOrderRow } from '@nat/contracts/reporting';
+import { BadgePercent, Download, IndianRupee, Receipt, ShoppingBag, Undo2, Wallet } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
 import { formatDate, formatInr, plural } from '@/shared/lib/format';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { EmptyState } from '@/shared/ui/empty-state';
@@ -11,8 +14,7 @@ import { SelectField, TextField } from '@/shared/ui/form-field';
 import { Panel } from '@/shared/ui/panel';
 import { Records } from '@/shared/ui/records';
 import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
-import type { SaleFact } from '../services/reporting.service';
-import { METHOD_LABEL, summarise } from '../types/summary';
+import { METHOD_LABEL, stagesOf } from '../types/summary';
 import { MonthlyChart } from './monthly-chart';
 
 type Preset = 'this_month' | 'last_month' | 'last_3' | 'all' | 'custom';
@@ -32,56 +34,76 @@ function rangeFor(preset: Preset, today: string): [string, string] {
   return ['', ''];
 }
 
-function toCsv(rows: SaleFact[]): string {
-  const head = ['Order', 'Placed', 'Type', 'Status', 'Total (INR)', 'Paid (INR)', 'Refunded (INR)', 'Method', 'Items'];
-  const cell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
+function toCsv(rows: SalesOrderRow[]): string {
+  const head = ['Order', 'Placed', 'Type', 'Status', 'Discount (INR)', 'Total (INR)', 'Paid (INR)', 'Refunded (INR)', 'Still to collect (INR)', 'Items'];
+  // A leading = + - @ would be read as a formula by a spreadsheet.
+  const cell = (value: string | number) => `"${String(value).replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`;
+  const rupees = (paise: number) => (paise / 100).toFixed(2);
   const body = rows.map((row) =>
-    [
-      row.ref,
-      dayOf(row.placedAt),
-      row.type,
-      row.status,
-      (row.totalPaise / 100).toFixed(2),
-      (row.paidPaise / 100).toFixed(2),
-      (row.refundedPaise / 100).toFixed(2),
-      row.method ?? '',
-      row.lines.map((line) => `${line.quantity} × ${line.product}`).join('; '),
-    ]
+    [row.ref, dayOf(row.placedAt), row.type, row.status, rupees(row.discountPaise), rupees(row.totalPaise), rupees(row.paidPaise), rupees(row.refundedPaise), rupees(row.outstandingPaise), row.items]
       .map(cell)
       .join(','),
   );
   return [head.map(cell).join(','), ...body].join('\r\n');
 }
 
-export function ReportsView({ facts, today }: { facts: SaleFact[]; today: string }) {
+const rangeOf = (preset: Preset, custom: [string, string], today: string) => (preset === 'custom' ? custom : rangeFor(preset, today));
+
+export function ReportsView({ initial, today }: { initial: ReportSummary; today: string }) {
   const [preset, setPreset] = useState<Preset>('last_3');
   const [custom, setCustom] = useState<[string, string]>(['', '']);
   const [type, setType] = useState<OrderType | ''>('');
+  const [summary, setSummary] = useState(initial);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const first = useRef(true);
 
-  const [from, to] = preset === 'custom' ? custom : rangeFor(preset, today);
-  const rows = useMemo(
-    () =>
-      facts.filter((fact) => {
-        const day = dayOf(fact.placedAt);
-        if (from && day < from) return false;
-        if (to && day > to) return false;
-        return !type || fact.type === type;
-      }),
-    [facts, from, to, type],
-  );
-  const summary = summarise(rows);
-  const kept = summary.orders - summary.cancelled;
+  const [from, to] = rangeOf(preset, custom, today);
+  const query = new URLSearchParams(Object.entries({ from, to, type }).filter(([, value]) => value)).toString();
+
+  // The server works the figures out again for each choice.
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    let current = true;
+    setLoading(true);
+    adminRequest<ReportSummary>(`${shopPaths.admin.reports.summary}?${query}`).then(
+      (next) => {
+        if (!current) return;
+        setSummary(next);
+        setProblem(null);
+        setLoading(false);
+      },
+      (error: unknown) => {
+        if (!current) return;
+        setProblem(problemsOf(error).join(' '));
+        setLoading(false);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [query]);
+
+  const { kept, cancelled } = stagesOf(summary);
   // Whole rupees: paise on an average only add noise.
   const average = kept > 0 ? Math.round(summary.salesPaise / kept / 100) * 100 : 0;
 
-  const download = () => {
-    const blob = new Blob([`﻿${toCsv(rows)}`], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `not-a-thread-sales-${from || 'start'}-to-${to || today}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+  const download = async () => {
+    try {
+      const rows = await adminRequest<SalesOrderRow[]>(`${shopPaths.admin.reports.orders}?${query}`);
+      const blob = new Blob([`\ufeff${toCsv(rows)}`], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `not-a-thread-sales-${from || 'start'}-to-${to || today}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setProblem(problemsOf(error).join(' '));
+    }
   };
 
   const owed = summary.collectedPaise + summary.outstandingPaise;
@@ -122,32 +144,33 @@ export function ReportsView({ facts, today }: { facts: SaleFact[]; today: string
             ]}
             className="md:w-56"
           />
-          <button type="button" onClick={download} disabled={rows.length === 0} className={buttonClass('primary', 'md:ml-auto')}>
+          <button type="button" onClick={() => void download()} disabled={summary.orders === 0} className={buttonClass('primary', 'md:ml-auto')}>
             <Download aria-hidden className="size-4" />
             Download CSV
           </button>
         </div>
         <p className="text-sm text-text-muted" aria-live="polite">
-          <strong className="text-text">{plural(rows.length, 'order')}</strong>{' '}
+          <strong className="text-text">{loading ? 'Working it out…' : plural(summary.orders, 'order')}</strong>{' '}
           {from ? `from ${formatDate(from)}` : 'from the start'} {to ? `to ${formatDate(to)}` : 'to today'}.
         </p>
+        {problem && (
+          <p role="alert" className="text-sm font-semibold text-danger">
+            {problem}
+          </p>
+        )}
+        <p className="text-xs text-text-muted">Order value, discounts and what is still to collect count by the day an order was placed; money received and refunded by the day it moved.</p>
       </div>
 
       <SummaryCards>
-        <SummaryCard
-          icon={IndianRupee}
-          label="Sales"
-          value={formatInr(summary.salesPaise)}
-          note={`Average order ${formatInr(average)}`}
-        />
-        <SummaryCard icon={Wallet} label="Collected" value={formatInr(summary.collectedPaise)} note={`${collectedShare}% of what is owed`} />
-        <SummaryCard
-          icon={Receipt}
-          label="Still to collect"
-          value={formatInr(summary.outstandingPaise)}
-          note={`${formatInr(summary.refundedPaise)} refunded`}
-        />
-        <SummaryCard icon={ShoppingBag} label="Orders" value={summary.orders} note={`${summary.cancelled} cancelled`} />
+        <SummaryCard icon={IndianRupee} label="Gross order value" value={formatInr(summary.grossPaise)} note={`Before discounts · ${formatInr(summary.salesPaise)} after`} />
+        <SummaryCard icon={BadgePercent} label="Discounts" value={formatInr(summary.discountPaise)} note="Offers and quotation discounts" />
+        <SummaryCard icon={ShoppingBag} label="Orders" value={summary.orders} note={`${cancelled} cancelled · average ${formatInr(average)}`} />
+      </SummaryCards>
+      {/* Money on its own row, so each amount stays on one line. */}
+      <SummaryCards>
+        <SummaryCard icon={Wallet} label="Collected" value={formatInr(summary.collectedPaise)} note="Money received" />
+        <SummaryCard icon={Receipt} label="Still to collect" value={formatInr(summary.outstandingPaise)} note="On orders not cancelled" />
+        <SummaryCard icon={Undo2} label="Refunded" value={formatInr(summary.refundedPaise)} note="Money paid back" />
       </SummaryCards>
 
       <Panel title="Sales by month">

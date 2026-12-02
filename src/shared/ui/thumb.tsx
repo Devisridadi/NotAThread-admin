@@ -1,4 +1,4 @@
-/** A tinted square with initials, used where a sample record has no picture. */
+/** A tinted square with initials, used where a record has no picture. */
 export function Thumb({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' }) {
   const initials = name
     .split(/\s+/)

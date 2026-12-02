@@ -1,17 +1,19 @@
 import type { Metadata } from 'next';
-import { getSaleFacts, ReportsView } from '@/modules/reporting';
+import { getReportSummary, ReportsView } from '@/modules/reporting';
 import { todayInput } from '@/shared/lib/format';
 import { Page } from '@/shared/ui/page';
-import { PreviewNotice } from '@/shared/ui/preview-notice';
 
 export const metadata: Metadata = { title: 'Reports' };
 
 export default async function AdminReportsPage() {
-  const facts = await getSaleFacts();
+  const today = todayInput();
+  // The screen opens on the last three months.
+  const [year = 2026, month = 1] = today.split('-').map(Number);
+  const from = new Date(Date.UTC(year, month - 3, 1)).toISOString().slice(0, 10);
+  const summary = await getReportSummary({ from, to: today });
   return (
     <Page title="Reports" description="Sales, products and payments for any period, with a CSV download.">
-      <PreviewNotice>Numbers are made up so the screen can be checked. Nothing is connected yet.</PreviewNotice>
-      <ReportsView facts={facts} today={todayInput()} />
+      <ReportsView initial={summary} today={today} />
     </Page>
   );
 }

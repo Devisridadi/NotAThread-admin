@@ -1,5 +1,5 @@
 // Public API of the orders module (admin): order list, order workspace and status rules.
-export { getDeliveryQueue, getOrder, getOrders, getOrdersForCustomer } from './services/orders.service';
+export { getDeliveryQueue, getOrder, getLatestOrders, getOrders, getOrdersForCustomer } from './services/orders.service';
 export { OrderList } from './components/order-list';
 export { OrderWorkspace } from './components/order-workspace';
 export { OrderTable } from './components/order-table';

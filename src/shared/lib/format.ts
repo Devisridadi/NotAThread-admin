@@ -43,10 +43,6 @@ export function toRupeeInput(paise: Paise): string {
   return paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2);
 }
 
-/** Current time as an ISO string. Used only for sample records made in the browser. */
-export function nowIso(): IsoDateTime {
-  return new Date().toISOString();
-}
 
 /** Today's date in India as YYYY-MM-DD, for date inputs. */
 export function todayInput(): string {

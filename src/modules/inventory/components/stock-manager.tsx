@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { shopPaths } from '@nat/contracts/paths';
 import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
 import { formatDateTime, plural } from '@/shared/lib/format';
-import { text } from '@/shared/lib/preview-submit';
+import { text } from '@/shared/lib/form-text';
 import { useRouter } from 'next/navigation';
 import type { FormEvent } from 'react';
 import { buttonClass } from '@/shared/ui/button-styles';

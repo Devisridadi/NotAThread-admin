@@ -8,7 +8,7 @@ import type { DeliveryRules, ServiceArea } from '@nat/contracts/pricing';
 import { useRouter } from 'next/navigation';
 import type { FormEvent } from 'react';
 import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
-import { text } from '@/shared/lib/preview-submit';
+import { text } from '@/shared/lib/form-text';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
 import { Flash, useFlash } from '@/shared/ui/flash';

@@ -26,6 +26,8 @@ export class ApiError extends Error {
 interface Request {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: object;
+  /** Extra headers, such as `Idempotency-Key`. */
+  headers?: Record<string, string>;
 }
 
 function cookie(name: string): string | null {
@@ -33,7 +35,7 @@ function cookie(name: string): string | null {
   return found ? decodeURIComponent(found.slice(name.length + 1)) : null;
 }
 
-async function send<T>(path: string, { method = 'GET', body }: Request, token: string | null): Promise<T> {
+async function send<T>(path: string, { method = 'GET', body, headers }: Request, token: string | null): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API_PREFIX}${path}`, {
@@ -42,6 +44,7 @@ async function send<T>(path: string, { method = 'GET', body }: Request, token: s
       cache: 'no-store',
       headers: {
         Accept: 'application/json',
+        ...headers,
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { [CSRF_HEADER]: token } : {}),
       },

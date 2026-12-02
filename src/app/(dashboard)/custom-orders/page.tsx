@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { getRequests, RequestList } from '@/modules/requests';
 import { todayInput } from '@/shared/lib/format';
 import { Page } from '@/shared/ui/page';
-import { PreviewNotice } from '@/shared/ui/preview-notice';
 
 export const metadata: Metadata = { title: 'Custom orders' };
 
@@ -11,9 +10,8 @@ export default async function AdminCustomOrdersPage() {
   return (
     <Page
       title="Custom orders"
-      description="Custom and bulk requests. Review them, send quotations and turn accepted ones into orders."
+      description="Custom and bulk requests. Review them and send quotations; an accepted one becomes an order."
     >
-      <PreviewNotice />
       <RequestList requests={requests} today={todayInput()} />
     </Page>
   );

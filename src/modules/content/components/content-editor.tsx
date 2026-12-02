@@ -2,15 +2,18 @@
 
 import type { LandingSectionKey } from '@nat/contracts/content/landing';
 import { BookOpen, Heading, Home, Image as ImageIcon, ListOrdered, PencilRuler, Sparkles } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { formatDateTime, nowIso } from '@/shared/lib/format';
+import { problemsOf } from '@/shared/lib/admin-client';
+import { formatDateTime } from '@/shared/lib/format';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
 import { Flash, useFlash } from '@/shared/ui/flash';
 import { CheckboxField, type Choice, TextAreaField, TextField } from '@/shared/ui/form-field';
 import { Panel } from '@/shared/ui/panel';
 import { StageCards } from '@/shared/ui/stage-cards';
-import type { ContentDraft } from '../services/content.service';
+import { publishContent } from '../services/publish.client';
+import type { ContentDraft } from '../types/content-draft';
 import { STORY_MIN_PICTURES } from '../types/landing-draft';
 import { CustomiseEditor } from './customise-editor';
 import { FeaturedEditor } from './featured-editor';
@@ -51,6 +54,25 @@ export function ContentEditor({ draft: initial, products, collections, offers, r
   const [dirty, setDirty] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [flash, showFlash] = useFlash();
+  const [publishing, setPublishing] = useState(false);
+  const router = useRouter();
+
+  const publish = async () => {
+    if (!validate()) return;
+    setPublishing(true);
+    try {
+      const published = await publishContent(draft, live);
+      setDraft(published);
+      setLive(published);
+      setDirty(false);
+      showFlash('Published. The website shows the changes within a minute.');
+      router.refresh();
+    } catch (error) {
+      setErrors(problemsOf(error));
+    } finally {
+      setPublishing(false);
+    }
+  };
 
   const update = (patch: Partial<ContentDraft>) => {
     setDraft((value) => ({ ...value, ...patch }));
@@ -131,20 +153,13 @@ export function ContentEditor({ draft: initial, products, collections, offers, r
             Discard changes
           </button>
           <ConfirmDialog
-            trigger="Publish"
+            trigger={publishing ? 'Publishing…' : 'Publish'}
             triggerVariant="primary"
-            disabled={!dirty}
+            disabled={!dirty || publishing}
             title="Publish these changes?"
-            description="Preview only: saving is not connected yet, so the website will not change."
+            description="They appear on the website and the customer home page."
             confirmLabel="Publish"
-            onConfirm={() => {
-              if (!validate()) return;
-              const published = { ...draft, publishedAt: nowIso() };
-              setDraft(published);
-              setLive(published);
-              setDirty(false);
-              showFlash('Published in this preview only. The website is unchanged.');
-            }}
+            onConfirm={() => void publish()}
           />
         </div>
       </div>
@@ -173,7 +188,7 @@ export function ContentEditor({ draft: initial, products, collections, offers, r
       />
 
       {tab === 'hero' && (
-        <Panel title="Landing hero" description="The artwork and logo are files. Send new artwork to the developer until uploads are connected.">
+        <Panel title="Landing hero" description="The artwork and logo are part of the website’s own files.">
           <div className="grid gap-4 md:grid-cols-2">
             <TextField
               label="Tagline"
@@ -277,7 +292,7 @@ export function ContentEditor({ draft: initial, products, collections, offers, r
           <Panel title="Reviews">
             <OrderedPicker
               label="Reviews"
-              hint="Only approved reviews can be picked."
+              hint="Only approved reviews can be picked. With none picked, the latest approved ones show."
               max={6}
               choices={reviews}
               value={draft.landingReviewIds}

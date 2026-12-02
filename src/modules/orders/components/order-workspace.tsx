@@ -4,11 +4,11 @@ import type { OrderStatus } from '@nat/contracts/enums';
 import { CalendarDays, ClipboardList, IndianRupee, User } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
 import { shopPaths } from '@nat/contracts/paths';
 import { formatDate, formatDateTime, formatInr, formatPhone, parseRupees, plural, toRupeeInput } from '@/shared/lib/format';
-import { text } from '@/shared/lib/preview-submit';
+import { text } from '@/shared/lib/form-text';
 import { routes } from '@/shared/lib/routes';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
@@ -57,6 +57,8 @@ const handle = (onValid: (data: FormData, form: HTMLFormElement) => void) => ({
 export function OrderWorkspace({ order: initial, payments, requestLink, onTotalChange }: OrderWorkspaceProps) {
   const router = useRouter();
   const [order, setOrder] = useState<AdminOrder>(initial);
+  // A payment recorded beside this changes the order: the server's newer copy replaces the one shown.
+  useEffect(() => setOrder(initial), [initial]);
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [chargeError, setChargeError] = useState<string | null>(null);

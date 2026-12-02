@@ -1,10 +1,7 @@
 import type { CustomiseStep } from '@nat/contracts/content/landing';
+import { STORY_MAX_PICTURES, STORY_MIN_PICTURES } from '@nat/contracts/content/site';
 
-/*
- * Admin-only shapes for the landing page editor, not in @nat/contracts yet. Add them there (in backend)
- * before the content endpoints are built (ARCHITECTURE.md 0.12, rule 14). A saved picture will be a
- * file id from the files module instead of a URL.
- */
+/** The editor's working copy of the landing pictures and steps. */
 
 export interface PictureDraft {
   url: string;
@@ -12,8 +9,12 @@ export interface PictureDraft {
   alt: string;
   /** True when the picture is shown whole (a piece with a see-through background) instead of cropped. */
   cutout: boolean;
-  /** Set when the picture was chosen on this computer and is not on the website. */
+  /** Set when the picture was chosen on this computer and is not on the website yet. */
   fileName?: string;
+  file?: File;
+  /** An uploaded picture, or one that ships with the website. */
+  fileId?: string | null;
+  path?: string | null;
 }
 
 export interface StoryPicture {
@@ -46,6 +47,4 @@ export interface CustomiseDraft {
   ctaLabel: string;
 }
 
-/** Limits of the story section on the website. */
-export const STORY_MIN_PICTURES = 6;
-export const STORY_MAX_PICTURES = 12;
+export { STORY_MAX_PICTURES, STORY_MIN_PICTURES };

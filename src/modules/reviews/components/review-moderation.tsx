@@ -1,9 +1,13 @@
 'use client';
 
 import type { ReviewStatus } from '@nat/contracts/enums';
+import { shopPaths } from '@nat/contracts/paths';
+import type { ModerationAction } from '@nat/contracts/reviews';
 import { AlertTriangle, CircleCheck, EyeOff, Hourglass, Star, XCircle } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
 import { formatDate, plural } from '@/shared/lib/format';
 import { routes } from '@/shared/lib/routes';
 import { buttonClass } from '@/shared/ui/button-styles';
@@ -54,15 +58,30 @@ export function ReviewModeration({ reviews: initial }: { reviews: AdminReview[] 
   const [sort, setSort] = useState<Sort>('newest');
   const [flash, showFlash] = useFlash();
 
-  const patch = (id: string, change: Partial<AdminReview>) =>
-    setReviews((list) => list.map((item) => (item.id === id ? { ...item, ...change } : item)));
-  const setStatus = (review: AdminReview, status: ReviewStatus, message: string) => {
-    patch(review.id, {
-      status,
-      ...(status === 'approved' ? {} : { featuredOnLanding: false, featuredOnHome: false }),
-    });
-    showFlash(message);
+  const router = useRouter();
+  const [problems, setProblems] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  /** Saves on the server; the card shows what the server answers. */
+  const act = async (call: () => Promise<AdminReview>, message: string) => {
+    if (busy) return;
+    setBusy(true);
+    setProblems([]);
+    try {
+      const saved = await call();
+      setReviews((list) => list.map((item) => (item.id === saved.id ? saved : item)));
+      showFlash(message);
+      router.refresh();
+    } catch (error) {
+      setProblems(problemsOf(error));
+    } finally {
+      setBusy(false);
+    }
   };
+  const moderate = (review: AdminReview, action: ModerationAction, reason: string | null, message: string) =>
+    void act(() => adminRequest<AdminReview>(shopPaths.admin.reviewModerate(review.id), { method: 'POST', body: { action, reason } }), message);
+  const feature = (review: AdminReview, body: { onLanding?: boolean; onHome?: boolean }, message: string) =>
+    void act(() => adminRequest<AdminReview>(shopPaths.admin.reviewFeature(review.id), { method: 'PATCH', body }), message);
   const count = (status: ReviewStatus) => reviews.filter((item) => item.status === status).length;
   const visible = reviews
     .filter((item) => {
@@ -94,6 +113,11 @@ export function ReviewModeration({ reviews: initial }: { reviews: AdminReview[] 
         }))}
       />
       <Flash message={flash} />
+      {problems.length > 0 && (
+        <p role="alert" className="rounded-xl border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-danger">
+          {problems.join(' ')}
+        </p>
+      )}
       <ListCard
         label="Reviews"
         search={{ label: 'Search reviews', value: query, onChange: setQuery, placeholder: 'Words, name, product or order' }}
@@ -135,7 +159,15 @@ export function ReviewModeration({ reviews: initial }: { reviews: AdminReview[] 
                     order {review.orderRef}
                   </Link>
                 </p>
-                {review.images.length > 0 && <p className="mt-1 text-sm">{review.images.length} photos attached</p>}
+                {review.images.length > 0 && (
+                  <p className="mt-1 flex flex-wrap gap-3 text-sm">
+                    {review.images.map((file, index) => (
+                      <a key={file.id} href={file.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center font-semibold text-brand underline">
+                        Photo {index + 1}
+                      </a>
+                    ))}
+                  </p>
+                )}
                 {review.flag && (
                   <p className="mt-3 flex items-start gap-2 rounded-xl bg-warning/10 p-3 text-sm text-warning">
                     <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -150,18 +182,12 @@ export function ReviewModeration({ reviews: initial }: { reviews: AdminReview[] 
                       <CheckboxField
                         label="Feature on the landing page"
                         checked={review.featuredOnLanding}
-                        onChange={(event) => {
-                          patch(review.id, { featuredOnLanding: event.target.checked });
-                          showFlash(event.target.checked ? 'Added to the landing page' : 'Removed from the landing page');
-                        }}
+                        onChange={(event) => feature(review, { onLanding: event.target.checked }, event.target.checked ? 'Added to the landing page' : 'Removed from the landing page')}
                       />
                       <CheckboxField
                         label="Feature on the customer home page"
                         checked={review.featuredOnHome}
-                        onChange={(event) => {
-                          patch(review.id, { featuredOnHome: event.target.checked });
-                          showFlash(event.target.checked ? 'Added to the home page' : 'Removed from the home page');
-                        }}
+                        onChange={(event) => feature(review, { onHome: event.target.checked }, event.target.checked ? 'Added to the home page' : 'Removed from the home page')}
                       />
                     </div>
                   </fieldset>
@@ -169,7 +195,7 @@ export function ReviewModeration({ reviews: initial }: { reviews: AdminReview[] 
 
                 <div className="mt-4 flex flex-wrap gap-2">
                   {review.status !== 'approved' && (
-                    <button type="button" className={buttonClass('primary')} onClick={() => setStatus(review, 'approved', 'Review is now public')}>
+                    <button type="button" disabled={busy} className={buttonClass('primary')} onClick={() => moderate(review, 'approve', null, 'Review is now public')}>
                       Approve
                     </button>
                   )}
@@ -182,7 +208,7 @@ export function ReviewModeration({ reviews: initial }: { reviews: AdminReview[] 
                       title="Reject this review?"
                       description="It will never be public. The reason is kept in the audit log, not shown to the customer."
                       confirmLabel="Reject review"
-                      onConfirm={() => setStatus(review, 'rejected', 'Review rejected')}
+                      onConfirm={(reason) => moderate(review, 'reject', reason, 'Review rejected')}
                     />
                   )}
                   {review.status === 'approved' && (
@@ -192,7 +218,7 @@ export function ReviewModeration({ reviews: initial }: { reviews: AdminReview[] 
                       title="Hide this review?"
                       description="It disappears from the site and from any featured spot. You can approve it again later."
                       confirmLabel="Hide review"
-                      onConfirm={() => setStatus(review, 'hidden', 'Review hidden')}
+                      onConfirm={(reason) => moderate(review, 'hide', reason, 'Review hidden')}
                     />
                   )}
                 </div>

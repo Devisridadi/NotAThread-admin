@@ -8,7 +8,6 @@ import { formatInr, plural } from '@/shared/lib/format';
 import { routes } from '@/shared/lib/routes';
 import { BackLink } from '@/shared/ui/back-link';
 import { Page } from '@/shared/ui/page';
-import { PreviewNotice } from '@/shared/ui/preview-notice';
 import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
 
 type Props = { params: Promise<{ id: string }> };
@@ -28,7 +27,6 @@ export default async function AdminCustomerPage({ params }: Props) {
 
   return (
     <Page title={customer.name} back={<BackLink href={routes.section('customers')}>Customers</BackLink>}>
-      <PreviewNotice />
       <SummaryCards>
         <SummaryCard
           icon={ShoppingBag}
