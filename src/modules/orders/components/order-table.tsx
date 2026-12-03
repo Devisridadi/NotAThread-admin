@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { formatDate, formatInr } from '@/shared/lib/format';
 import { routes } from '@/shared/lib/routes';
 import { EmptyState } from '@/shared/ui/empty-state';
+import { ProductPicture } from '@/shared/ui/product-picture';
 import { Records } from '@/shared/ui/records';
 import { StatusBadge } from '@/shared/ui/status-badge';
 import type { AdminOrder } from '../types/admin-order';
@@ -20,14 +21,17 @@ export function OrderTable({ orders, caption, empty }: { orders: AdminOrder[]; c
         {
           header: 'Order',
           cell: (order) => (
-            <>
-              <Link href={routes.order(order.ref)} className="font-semibold text-brand hover:underline">
-                {order.ref}
-              </Link>
-              <p className="text-xs text-text-muted">
-                {order.customer.name} · {order.shippingAddress.city}
-              </p>
-            </>
+            <div className="flex items-center gap-3">
+              <ProductPicture id={order.items[0]?.productId} name={order.items[0]?.nameSnapshot ?? order.ref} />
+              <div className="min-w-0">
+                <Link href={routes.order(order.ref)} className="font-semibold text-brand hover:underline">
+                  {order.ref}
+                </Link>
+                <p className="text-xs text-text-muted">
+                  {order.customer.name} · {order.shippingAddress.city}
+                </p>
+              </div>
+            </div>
           ),
         },
         { header: 'Placed', cell: (order) => formatDate(order.placedAt) },

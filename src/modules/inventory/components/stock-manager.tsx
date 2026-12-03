@@ -14,6 +14,7 @@ import { Flash, useFlash } from '@/shared/ui/flash';
 import { CheckboxField, SelectField, TextField } from '@/shared/ui/form-field';
 import { ListCard } from '@/shared/ui/list-card';
 import { Panel } from '@/shared/ui/panel';
+import { ProductPicture } from '@/shared/ui/product-picture';
 import { Records } from '@/shared/ui/records';
 import { StageCards } from '@/shared/ui/stage-cards';
 import { StatusBadge } from '@/shared/ui/status-badge';
@@ -217,12 +218,15 @@ export function StockManager({ rows: initialRows, moves: initialMoves, madeToOrd
               {
                 header: 'Product',
                 cell: (row) => (
-                  <>
-                    <span className="font-semibold">{row.productName}</span>
-                    <p className="text-xs text-text-muted">
-                      {row.variantLabel} · <span className="font-mono">{row.sku}</span>
-                    </p>
-                  </>
+                  <div className="flex items-center gap-3">
+                    <ProductPicture id={row.variantId} name={row.productName} />
+                    <div className="min-w-0">
+                      <span className="font-semibold">{row.productName}</span>
+                      <p className="text-xs text-text-muted">
+                        {row.variantLabel} · <span className="font-mono">{row.sku}</span>
+                      </p>
+                    </div>
+                  </div>
                 ),
               },
               { header: 'On hand', align: 'right', cell: (row) => row.onHand },
@@ -274,11 +278,14 @@ export function StockManager({ rows: initialRows, moves: initialMoves, madeToOrd
           <ul className="divide-y divide-border">
             {mto.map((row) => (
               <li key={row.productId} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div>
-                  <p className="font-semibold">{row.productName}</p>
-                  <p className="text-sm text-text-muted">
-                    {row.leadTimeDays} days to make · {plural(row.openOrders, 'open order')}
-                  </p>
+                <div className="flex items-center gap-3">
+                  <ProductPicture id={row.productId} name={row.productName} />
+                  <div>
+                    <p className="font-semibold">{row.productName}</p>
+                    <p className="text-sm text-text-muted">
+                      {row.leadTimeDays} days to make · {plural(row.openOrders, 'open order')}
+                    </p>
+                  </div>
                 </div>
                 <CheckboxField
                   label="Taking new orders"
@@ -302,10 +309,13 @@ export function StockManager({ rows: initialRows, moves: initialMoves, madeToOrd
                 cell: (move) => {
                   const row = productOf(move.sku);
                   return (
-                    <>
-                      <span className="font-semibold">{row?.productName ?? move.sku}</span>
-                      <p className="text-xs text-text-muted">{row?.variantLabel}</p>
-                    </>
+                    <div className="flex items-center gap-3">
+                      <ProductPicture id={row?.variantId} name={row?.productName ?? move.sku} size="sm" />
+                      <div className="min-w-0">
+                        <span className="font-semibold">{row?.productName ?? move.sku}</span>
+                        <p className="text-xs text-text-muted">{row?.variantLabel}</p>
+                      </div>
+                    </div>
                   );
                 },
               },

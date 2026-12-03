@@ -12,6 +12,7 @@ import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
 import { formatInr, formatPhone, parseRupees, toRupeeInput } from '@/shared/lib/format';
 import { routes } from '@/shared/lib/routes';
 import { buttonClass } from '@/shared/ui/button-styles';
+import { ProductPicture } from '@/shared/ui/product-picture';
 import { CheckboxField, SelectField, TextAreaField, TextField } from '@/shared/ui/form-field';
 import { Panel } from '@/shared/ui/panel';
 import { SearchBox } from '@/shared/ui/search-box';
@@ -316,6 +317,12 @@ export function NewOrderForm({ products, initialBuyer }: { products: ProductChoi
                     options={[{ value: TYPED, label: 'Something not in the list' }, ...products.map((item) => ({ value: item.variantId, label: item.label }))]}
                     hint={chosen ? (chosen.stock === null ? 'Made to order' : `${chosen.stock} in stock`) : undefined}
                   />
+                  {chosen && (
+                    <div className="flex items-center gap-3">
+                      <ProductPicture id={chosen.variantId} name={chosen.label} size="lg" />
+                      <p className="text-sm text-text-muted">{chosen.label}</p>
+                    </div>
+                  )}
                   {line.product === TYPED && (
                     <TextField label="What was sold" required value={line.name} onChange={(event) => editLine(line.key, { name: event.target.value })} maxLength={120} />
                   )}

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
 import { formatDate, formatInr, plural } from '@/shared/lib/format';
 import { buttonClass } from '@/shared/ui/button-styles';
+import { ProductPicture } from '@/shared/ui/product-picture';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { FilterTabs } from '@/shared/ui/filter-tabs';
 import { SelectField, TextField } from '@/shared/ui/form-field';
@@ -191,10 +192,13 @@ export function ReportsView({ initial, today }: { initial: ReportSummary; today:
                 {
                   header: 'Product',
                   cell: (row) => (
-                    <>
-                      <span className="font-semibold">{row.product}</span>
-                      <Share part={row.revenuePaise} whole={topRevenue} />
-                    </>
+                    <div className="flex items-center gap-3">
+                      <ProductPicture name={row.product} />
+                      <div className="min-w-0 flex-1">
+                        <span className="font-semibold">{row.product}</span>
+                        <Share part={row.revenuePaise} whole={topRevenue} />
+                      </div>
+                    </div>
                   ),
                   className: 'w-1/2',
                 },

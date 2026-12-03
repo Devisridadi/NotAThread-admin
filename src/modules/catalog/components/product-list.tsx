@@ -15,7 +15,7 @@ import { ListCard } from '@/shared/ui/list-card';
 import { Records } from '@/shared/ui/records';
 import { StageCards } from '@/shared/ui/stage-cards';
 import { StatusBadge } from '@/shared/ui/status-badge';
-import { Thumb } from '@/shared/ui/thumb';
+import { ProductPicture } from '@/shared/ui/product-picture';
 import { FULFILMENT_LABELS, lowestPrice, priceText, PRODUCT_STATUS, soldOutCount, stockText } from '../types/labels';
 
 type Filter = 'all' | 'published' | 'soldout' | 'draft' | 'archived';
@@ -137,7 +137,7 @@ export function ProductList({ products, collections }: { products: AdminProduct[
                 header: 'Product',
                 cell: (product) => (
                   <div className="flex items-center gap-3">
-                    <Thumb name={product.name} />
+                    <ProductPicture id={product.id} name={product.name} size="lg" />
                     <div className="min-w-0">
                       <Link href={routes.product(product.id)} className="font-semibold text-brand hover:underline">
                         {product.name}

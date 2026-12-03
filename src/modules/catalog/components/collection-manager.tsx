@@ -24,6 +24,7 @@ import { TextAreaField, TextField } from '@/shared/ui/form-field';
 import { Panel } from '@/shared/ui/panel';
 import { StatusBadge } from '@/shared/ui/status-badge';
 import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
+import { Thumb } from '@/shared/ui/thumb';
 
 const ICON_BUTTON =
   'inline-flex size-11 items-center justify-center rounded-full border border-border text-brand hover:bg-surface-muted disabled:opacity-40';
@@ -164,6 +165,14 @@ export function CollectionManager({ collections: initial, subcategories: initial
                   </>
                 }
               >
+                <div className="mb-2 flex items-center gap-3">
+                  <Thumb
+                    name={collection.name}
+                    size="lg"
+                    picture={collection.image ? { url: collection.image.thumbUrl ?? collection.image.url, cutout: collection.image.transparent ?? false } : undefined}
+                  />
+                  <p className="text-sm text-text-muted">{collection.description}</p>
+                </div>
                 <details className="group">
                   <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-brand">
                     Edit name and description

@@ -22,6 +22,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { formatInr, plural } from '@/shared/lib/format';
 import { Panel } from '@/shared/ui/panel';
+import { ProductPicture } from '@/shared/ui/product-picture';
 import type { ReportSummary } from '@nat/contracts/reporting';
 import { METHOD_LABEL, monthBefore, stagesOf } from '../types/summary';
 import { MonthlyChart } from './monthly-chart';
@@ -288,22 +289,25 @@ export function DashboardView({ summary, month, attention, recentOrders, links }
           {summary.bestSellers.length === 0 && <p className="text-sm text-text-muted">No sales yet.</p>}
           <ol className="flex flex-col gap-4">
             {summary.bestSellers.slice(0, 5).map((row, index) => (
-              <li key={row.product}>
-                <div className="flex justify-between gap-3 text-sm">
-                  <span className="font-semibold">
-                    <span className="text-text-muted tabular-nums">{index + 1}.</span> {row.product}
-                  </span>
-                  <span className="tabular-nums">{formatInr(row.revenuePaise)}</span>
-                </div>
-                <div className="mt-1.5 flex items-center gap-2" aria-hidden>
-                  <div className="h-2 flex-1 rounded-full bg-surface-muted">
-                    <span
-                      className="block h-full rounded-full bg-chart"
-                      style={{ width: `${Math.max((row.revenuePaise / topRevenue) * 100, 3)}%` }}
-                    />
+              <li key={row.product} className="flex items-start gap-3">
+                <ProductPicture name={row.product} size="lg" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex justify-between gap-3 text-sm">
+                    <span className="font-semibold">
+                      <span className="text-text-muted tabular-nums">{index + 1}.</span> {row.product}
+                    </span>
+                    <span className="tabular-nums">{formatInr(row.revenuePaise)}</span>
                   </div>
+                  <div className="mt-1.5 flex items-center gap-2" aria-hidden>
+                    <div className="h-2 flex-1 rounded-full bg-surface-muted">
+                      <span
+                        className="block h-full rounded-full bg-chart"
+                        style={{ width: `${Math.max((row.revenuePaise / topRevenue) * 100, 3)}%` }}
+                      />
+                    </div>
+                  </div>
+                  <p className="mt-1 text-xs text-text-muted">{plural(row.quantity, 'piece')} sold</p>
                 </div>
-                <p className="mt-1 text-xs text-text-muted">{plural(row.quantity, 'piece')} sold</p>
               </li>
             ))}
           </ol>

@@ -19,6 +19,7 @@ import { age, formatDate, formatInr, formatPhone, indiaDate, plural } from '@/sh
 import { routes } from '@/shared/lib/routes';
 import { buttonClass } from '@/shared/ui/button-styles';
 import { EmptyState } from '@/shared/ui/empty-state';
+import { ProductPicture } from '@/shared/ui/product-picture';
 import { SelectField, TextField } from '@/shared/ui/form-field';
 import { SearchBox } from '@/shared/ui/search-box';
 import { StageCards } from '@/shared/ui/stage-cards';
@@ -214,7 +215,10 @@ export function OrderList({ orders, today }: OrderListProps) {
                     <p className="mt-2 text-sm">
                       {order.customer.name} · {order.shippingAddress.city}
                     </p>
-                    <p className="text-sm text-text-muted">{itemsText(order)}</p>
+                    <div className="mt-1 flex items-center gap-3">
+                      <ProductPicture id={order.items[0]?.productId} name={order.items[0]?.nameSnapshot ?? order.ref} />
+                      <p className="text-sm text-text-muted">{itemsText(order)}</p>
+                    </div>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <StatusBadge tone={ORDER_STATUS[order.status].tone}>{ORDER_STATUS[order.status].label}</StatusBadge>
                       <StatusBadge tone={PAYMENT_STATUS[order.paymentStatus].tone}>{PAYMENT_STATUS[order.paymentStatus].label}</StatusBadge>
@@ -270,8 +274,11 @@ export function OrderList({ orders, today }: OrderListProps) {
                           {order.shippingAddress.city} · {formatPhone(order.customer.phoneE164)}
                         </p>
                       </Td>
-                      <Td className="max-w-64">
-                        <span className="line-clamp-2">{itemsText(order)}</span>
+                      <Td className="max-w-80">
+                        <div className="flex items-center gap-3">
+                          <ProductPicture id={order.items[0]?.productId} name={order.items[0]?.nameSnapshot ?? order.ref} />
+                          <span className="line-clamp-2">{itemsText(order)}</span>
+                        </div>
                       </Td>
                       <Td className="text-right tabular-nums">
                         <span className="font-semibold">{formatInr(order.pricing.totalPaise)}</span>

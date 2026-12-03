@@ -11,6 +11,7 @@ import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
 import { formatDate, plural } from '@/shared/lib/format';
 import { routes } from '@/shared/lib/routes';
 import { buttonClass } from '@/shared/ui/button-styles';
+import { ProductPicture } from '@/shared/ui/product-picture';
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { Flash, useFlash } from '@/shared/ui/flash';
@@ -152,13 +153,16 @@ export function ReviewModeration({ reviews: initial }: { reviews: AdminReview[] 
                   <StatusBadge tone={STATUS[review.status].tone}>{STATUS[review.status].label}</StatusBadge>
                 </div>
                 <p className="mt-3 whitespace-pre-line">{review.body}</p>
-                <p className="mt-3 text-sm text-text-muted">
+                <div className="mt-3 flex items-center gap-3">
+                  <ProductPicture name={review.productName} />
+                <p className="text-sm text-text-muted">
                   {review.userDisplayName} on <span className="font-semibold text-text">{review.productName}</span> ·{' '}
                   {formatDate(review.createdAt)} ·{' '}
                   <Link href={routes.order(review.orderRef)} className="text-brand underline">
                     order {review.orderRef}
                   </Link>
                 </p>
+                </div>
                 {review.images.length > 0 && (
                   <p className="mt-1 flex flex-wrap gap-3 text-sm">
                     {review.images.map((file, index) => (

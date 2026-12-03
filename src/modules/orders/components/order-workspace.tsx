@@ -13,6 +13,7 @@ import { formatDate, formatDateTime, formatInr, formatPhone, parseRupees, plural
 import { text } from '@/shared/lib/form-text';
 import { routes } from '@/shared/lib/routes';
 import { buttonClass } from '@/shared/ui/button-styles';
+import { ProductPicture } from '@/shared/ui/product-picture';
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
 import { Flash, useFlash } from '@/shared/ui/flash';
 import { SelectField, TextAreaField, TextField } from '@/shared/ui/form-field';
@@ -231,16 +232,19 @@ export function OrderWorkspace({ order: initial, payments, requestLink, onTotalC
                 {
                   header: 'Item',
                   cell: (line) => (
-                    <>
-                      <span className="font-semibold">{line.nameSnapshot}</span>
-                      {line.variantSnapshot && <p className="text-xs text-text-muted">{line.variantSnapshot}</p>}
-                      {line.customisation &&
-                        Object.entries(line.customisation).map(([key, value]) => (
-                          <p key={key} className="text-xs text-text-muted">
-                            {key}: {value}
-                          </p>
-                        ))}
-                    </>
+                    <div className="flex items-center gap-3">
+                      <ProductPicture id={line.productId} name={line.nameSnapshot} size="lg" />
+                      <div className="min-w-0">
+                        <span className="font-semibold">{line.nameSnapshot}</span>
+                        {line.variantSnapshot && <p className="text-xs text-text-muted">{line.variantSnapshot}</p>}
+                        {line.customisation &&
+                          Object.entries(line.customisation).map(([key, value]) => (
+                            <p key={key} className="text-xs text-text-muted">
+                              {key}: {value}
+                            </p>
+                          ))}
+                      </div>
+                    </div>
                   ),
                 },
                 { header: 'Price', align: 'right', cell: (line) => formatInr(line.unitPricePaise) },

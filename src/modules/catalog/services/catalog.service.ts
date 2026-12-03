@@ -62,6 +62,20 @@ export async function getProductPhotos(): Promise<Record<string, { url: string; 
   );
 }
 
+/** The main picture of every product that has one, found by product id, variant id or name. */
+export async function getPictures(): Promise<Record<string, { url: string; cutout: boolean }>> {
+  const found: Record<string, { url: string; cutout: boolean }> = {};
+  for (const item of await getProducts()) {
+    const image = item.images[0];
+    if (!image) continue;
+    const picture = { url: image.thumbUrl ?? image.url, cutout: image.transparent ?? false };
+    for (const key of [item.id, ...item.variants.map((variant) => variant.id)]) found[key] = picture;
+    // Two products may share a name: a published one wins.
+    if (item.status === 'published' || !found[item.name]) found[item.name] = picture;
+  }
+  return found;
+}
+
 /** An empty product for the "New product" screen. */
 export function blankProduct(firstCollectionId: Uuid): AdminProduct {
   return {
