@@ -25,7 +25,7 @@ import { StageCards } from '@/shared/ui/stage-cards';
 import { StatusBadge } from '@/shared/ui/status-badge';
 import { Table, Td, Th } from '@/shared/ui/table';
 import type { AdminOrder } from '../types/admin-order';
-import { NEXT_STEP, ORDER_STATUS, ORDER_TYPE, PAYMENT_STATUS, STAGES, type OrderStage } from '../types/labels';
+import { NEXT_STEP, ORDER_SOURCE, ORDER_STATUS, ORDER_TYPE, PAYMENT_STATUS, STAGES, type OrderStage } from '../types/labels';
 
 type StageFilter = 'open' | OrderStage | 'all';
 type Sort = 'newest' | 'oldest' | 'total' | 'due';
@@ -89,7 +89,7 @@ export function OrderList({ orders, today }: OrderListProps) {
       if (to && day > to) return false;
       const q = query.trim().toLowerCase();
       if (!q) return true;
-      const haystack = [order.ref, order.customer.name, order.customer.email, order.customer.phoneE164 ?? '', order.shippingAddress.city]
+      const haystack = [order.ref, order.customer.name, order.customer.email ?? '', order.customer.phoneE164 ?? '', order.shippingAddress.city, order.source === 'website' ? '' : ORDER_SOURCE[order.source]]
         .join(' ')
         .toLowerCase();
       return haystack.includes(q) || haystack.replace(/\s/g, '').includes(q.replace(/\s/g, ''));
@@ -206,6 +206,7 @@ export function OrderList({ orders, today }: OrderListProps) {
                         <p className="font-semibold text-brand">{order.ref}</p>
                         <p className="text-xs text-text-muted">
                           {age(order.placedAt, today)} · {ORDER_TYPE[order.type]}
+                          {order.source !== 'website' && <strong className="text-text"> · {ORDER_SOURCE[order.source]}</strong>}
                         </p>
                       </div>
                       <p className="text-right font-semibold tabular-nums">{formatInr(order.pricing.totalPaise)}</p>
@@ -260,6 +261,7 @@ export function OrderList({ orders, today }: OrderListProps) {
                             {age(order.placedAt, today)}
                           </time>{' '}
                           · {ORDER_TYPE[order.type]}
+                          {order.source !== 'website' && <strong className="text-text"> · {ORDER_SOURCE[order.source]}</strong>}
                         </p>
                       </Td>
                       <Td>

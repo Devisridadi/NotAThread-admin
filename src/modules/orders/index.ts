@@ -3,4 +3,5 @@ export { getDeliveryQueue, getOrder, getLatestOrders, getOrders, getOrdersForCus
 export { OrderList } from './components/order-list';
 export { OrderWorkspace } from './components/order-workspace';
 export { OrderTable } from './components/order-table';
+export { NewOrderForm, type BuyerChoice, type ProductChoice } from './components/new-order-form';
 export type { AdminOrder } from './types/admin-order';

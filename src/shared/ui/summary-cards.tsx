@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 /** The strip of key facts at the top of a screen. */
 export function SummaryCards({ children }: { children: ReactNode }) {
-  return <dl className="grid gap-3 sm:grid-cols-2 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none">{children}</dl>;
+  return <div className="grid gap-3 sm:grid-cols-2 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none">{children}</div>;
 }
 
 interface SummaryCardProps {
@@ -22,9 +22,9 @@ export function SummaryCard({ icon: Icon, label, value, note }: SummaryCardProps
         <Icon className="size-5" />
       </span>
       <div className="min-w-0">
-        <dt className="text-sm text-text-muted">{label}</dt>
-        <dd className={plain ? 'break-words text-2xl font-semibold tabular-nums' : 'mt-0.5'}>{value}</dd>
-        {note && <dd className="mt-0.5 text-sm text-text-muted">{note}</dd>}
+        <p className="text-sm text-text-muted">{label}</p>
+        <div className={plain ? 'break-words text-2xl font-semibold tabular-nums' : 'mt-0.5'}>{value}</div>
+        {note && <div className="mt-0.5 text-sm text-text-muted">{note}</div>}
       </div>
     </div>
   );

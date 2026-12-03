@@ -86,9 +86,9 @@ function Kpi({ icon: Icon, label, value, note }: KpiProps) {
         <Icon className="size-6" />
       </span>
       <div className="min-w-0">
-        <dt className="text-sm font-semibold text-text-muted">{label}</dt>
-        <dd className="mt-0.5 text-3xl font-semibold tabular-nums text-text">{value}</dd>
-        <dd className="mt-1 text-sm">{note}</dd>
+        <p className="text-sm font-semibold text-text-muted">{label}</p>
+        <p className="mt-0.5 text-3xl font-semibold tabular-nums text-text">{value}</p>
+        <div className="mt-1 text-sm">{note}</div>
       </div>
     </div>
   );
@@ -167,7 +167,7 @@ export function DashboardView({ summary, month, attention, recentOrders, links }
         <h2 id="money" className="mb-3 font-sans text-lg font-semibold">
           This month
         </h2>
-        <dl className="grid gap-3 sm:grid-cols-2 min-[1400px]:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 min-[1400px]:grid-cols-4">
           <Kpi
             icon={IndianRupee}
             label={`Sales in ${thisMonth?.label ?? 'this month'}`}
@@ -192,7 +192,7 @@ export function DashboardView({ summary, month, attention, recentOrders, links }
             value={formatInr(summary.outstandingPaise)}
             note={<span className="text-text-muted">Balances due on open orders</span>}
           />
-        </dl>
+        </div>
       </section>
 
       {/* 3. Where every order is. */}

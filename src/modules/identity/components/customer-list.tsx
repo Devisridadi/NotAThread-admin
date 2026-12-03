@@ -52,7 +52,7 @@ export function CustomerList({ customers, stats }: CustomerListProps) {
       if (!matches(customer, filter)) return false;
       const q = query.trim().toLowerCase().replace(/\s/g, '');
       if (!q) return true;
-      return [customer.name.toLowerCase().replace(/\s/g, ''), customer.email.toLowerCase(), customer.mobileE164 ?? ''].some(
+      return [customer.name.toLowerCase().replace(/\s/g, ''), customer.email?.toLowerCase() ?? '', customer.mobileE164 ?? ''].some(
         (value) => value.includes(q),
       );
     })
@@ -123,7 +123,7 @@ export function CustomerList({ customers, stats }: CustomerListProps) {
                       <Link href={routes.customer(customer.id)} className="font-semibold text-brand hover:underline">
                         {customer.name}
                       </Link>
-                      <p className="break-all text-xs text-text-muted">{customer.email}</p>
+                      <p className="break-all text-xs text-text-muted">{customer.email ?? 'No email'}</p>
                     </div>
                   </div>
                 ),

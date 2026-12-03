@@ -25,6 +25,8 @@ export const routes = {
   dashboard: () => '/',
   section: (name: AdminSection) => `/${name}`,
   order: (ref: string) => `/orders/${seg(ref)}`,
+  /** Add an order for a sale made outside the website, optionally for a known customer. */
+  newOrder: (customerId?: string) => (customerId ? `/orders/new?customer=${seg(customerId)}` : '/orders/new'),
   customOrder: (ref: string) => `/custom-orders/${seg(ref)}`,
   customer: (id: string) => `/customers/${seg(id)}`,
   product: (id: string) => `/products/${seg(id)}`,

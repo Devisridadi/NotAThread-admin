@@ -23,7 +23,7 @@ import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
 import { SummaryList } from '@/shared/ui/summary-list';
 import { Timeline } from '@/shared/ui/timeline';
 import type { AdminOrder, StatusChange } from '../types/admin-order';
-import { CUSTOMER_CAN_CANCEL, DELIVERY_METHOD, NEXT_STATUSES, NEXT_STEP, ORDER_STATUS, ORDER_TYPE } from '../types/labels';
+import { CUSTOMER_CAN_CANCEL, DELIVERY_METHOD, NEXT_STATUSES, NEXT_STEP, ORDER_SOURCE, ORDER_STATUS, ORDER_TYPE } from '../types/labels';
 import { OrderProgress } from './order-progress';
 
 interface OrderWorkspaceProps {
@@ -141,6 +141,7 @@ export function OrderWorkspace({ order: initial, payments, requestLink, onTotalC
           note={
             <>
               {ORDER_TYPE[order.type]}
+              {order.source !== 'website' && ` · from ${ORDER_SOURCE[order.source]}`}
               {delivery.expectedOn && ` · due ${formatDate(delivery.expectedOn)}`}
               {requestLink}
             </>
@@ -204,7 +205,7 @@ export function OrderWorkspace({ order: initial, payments, requestLink, onTotalC
                     title={`Cancel order ${order.ref}?`}
                     description={
                       <>
-                        The customer is told by email. Stock for ready-made items goes back to inventory.
+                        {order.customer.email ? 'The customer is told by email.' : 'This customer has no email, so tell them yourself.'} Stock for ready-made items goes back to inventory.
                       </>
                     }
                     confirmLabel="Cancel order"
@@ -393,7 +394,7 @@ export function OrderWorkspace({ order: initial, payments, requestLink, onTotalC
                 {order.customer.name}
               </Link>
             </p>
-            <p className="mt-1 break-words text-sm">{order.customer.email}</p>
+            <p className="mt-1 break-words text-sm">{order.customer.email ?? 'No email'}</p>
             <p className="text-sm">{formatPhone(order.customer.phoneE164)}</p>
             <h3 className="mt-4 font-sans text-sm font-semibold">Deliver to</h3>
             <address className="mt-1 text-sm not-italic text-text-muted">

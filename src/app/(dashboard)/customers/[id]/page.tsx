@@ -1,5 +1,6 @@
 import { IndianRupee, PencilRuler, ShoppingBag, Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CustomerDetail, getCustomer } from '@/modules/identity';
 import { getOrdersForCustomer, OrderTable } from '@/modules/orders';
@@ -7,6 +8,7 @@ import { getRequestsForCustomer, RequestTable } from '@/modules/requests';
 import { formatInr, plural } from '@/shared/lib/format';
 import { routes } from '@/shared/lib/routes';
 import { BackLink } from '@/shared/ui/back-link';
+import { buttonClass } from '@/shared/ui/button-styles';
 import { Page } from '@/shared/ui/page';
 import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
 
@@ -26,7 +28,15 @@ export default async function AdminCustomerPage({ params }: Props) {
   const due = kept.reduce((sum, order) => sum + order.balancePaise, 0);
 
   return (
-    <Page title={customer.name} back={<BackLink href={routes.section('customers')}>Customers</BackLink>}>
+    <Page
+      title={customer.name}
+      back={<BackLink href={routes.section('customers')}>Customers</BackLink>}
+      actions={
+        <Link href={routes.newOrder(customer.id)} className={buttonClass('primary')}>
+          Add WhatsApp order
+        </Link>
+      }
+    >
       <SummaryCards>
         <SummaryCard
           icon={ShoppingBag}

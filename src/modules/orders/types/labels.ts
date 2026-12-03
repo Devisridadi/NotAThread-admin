@@ -1,4 +1,5 @@
 import type { OrderStatus, OrderType, PaymentStatus } from '@nat/contracts/enums';
+import type { OrderSource } from '@nat/contracts/orders';
 import type { BadgeTone } from '@/shared/ui/status-badge';
 
 export const ORDER_STATUS: Record<OrderStatus, { label: string; tone: BadgeTone }> = {
@@ -18,6 +19,14 @@ export const PAYMENT_STATUS: Record<PaymentStatus, { label: string; tone: BadgeT
   paid: { label: 'Paid', tone: 'success' },
   partially_refunded: { label: 'Part refunded', tone: 'neutral' },
   refunded: { label: 'Refunded', tone: 'neutral' },
+};
+
+export const ORDER_SOURCE: Record<OrderSource, string> = {
+  website: 'Website',
+  whatsapp: 'WhatsApp',
+  instagram: 'Instagram',
+  phone: 'Phone',
+  in_person: 'In person',
 };
 
 export const ORDER_TYPE: Record<OrderType, string> = {

@@ -65,7 +65,7 @@ export function CustomerDetail({ customer, orders, requests }: CustomerDetailPro
         >
           <SummaryList
             items={[
-              { label: 'Email', value: <span className="break-all">{customer.email}</span> },
+              { label: 'Email', value: <span className="break-all">{customer.email ?? 'Not added'}</span> },
               { label: 'Mobile', value: formatPhone(customer.mobileE164) },
               {
                 label: 'Signs in with',
@@ -100,7 +100,7 @@ export function CustomerDetail({ customer, orders, requests }: CustomerDetailPro
         </Panel>
         <Panel title="Account">
           <div className="flex flex-col gap-3">
-            {customer.hasPassword && status === 'active' && (
+            {customer.email && status === 'active' && (
               <ConfirmDialog
                 trigger="Send password reset email"
                 requireReason
