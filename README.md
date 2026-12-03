@@ -64,8 +64,8 @@ Every page needs a signed-in admin, unless it is switched off for local work (be
 - Accounts are made only with `npm run admin:create` in `backend`; there is no public sign-up or reset.
 - The backend holds the session. The browser keeps the `nat_admin_session` cookie, which `src/proxy.ts`
   checks with the API on every request. Without a reachable backend nobody can sign in.
-- A sign-in ends after 8 hours without use, or 24 hours in total. Wrong tries are limited and pause the
-  account for longer each time. Sign-ins and sign-outs are written to the audit log.
+- A sign-in ends after 8 hours without use, or 24 hours in total. Admin accounts never lock; one address is
+  refused for a while after 15 wrong tries in 15 minutes. Sign-ins and sign-outs are written to the audit log.
 - Sign out ends the session on the server. A new password (`--reset-password`) signs out every device.
 
 **While building:** put `ADMIN_SKIP_LOGIN=true` in `.env.local` to open every page without signing in. Sign out
