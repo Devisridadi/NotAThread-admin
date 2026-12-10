@@ -12,6 +12,7 @@ import { Flash, useFlash } from '@/shared/ui/flash';
 import { CheckboxField, TextAreaField, TextField } from '@/shared/ui/form-field';
 import { Panel } from '@/shared/ui/panel';
 import { SummaryCard, SummaryCards } from '@/shared/ui/summary-cards';
+import { SocialLinksField } from './social-links-field';
 
 type Errors = Partial<Record<'payment' | 'whatsapp' | 'phone' | 'email' | 'instagram' | 'notify' | 'lowStock', string>>;
 
@@ -26,6 +27,8 @@ interface SettingsFormProps {
 export function SettingsForm({ settings: initial, account }: SettingsFormProps) {
   const [settings, setSettings] = useState(initial);
   const [errors, setErrors] = useState<Errors>({});
+  const [socialLinks, setSocialLinks] = useState(initial.socialLinks ?? []);
+  const [socialErrors, setSocialErrors] = useState<Record<number, string>>({});
   const [flash, showFlash] = useFlash();
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,6 +40,7 @@ export function SettingsForm({ settings: initial, account }: SettingsFormProps) 
       phoneE164: text(data, 'phone'),
       email: text(data, 'email'),
       instagramUrl: text(data, 'instagram'),
+      socialLinks,
       adminNotifyEmail: text(data, 'notify'),
       paymentInstructions: text(data, 'paymentInstructions'),
       alerts: {
@@ -52,18 +56,28 @@ export function SettingsForm({ settings: initial, account }: SettingsFormProps) 
     if (!checked.success) {
       const names: Record<string, keyof Errors> = { whatsappE164: 'whatsapp', phoneE164: 'phone', email: 'email', instagramUrl: 'instagram', adminNotifyEmail: 'notify', paymentInstructions: 'payment', lowStockDefault: 'lowStock' };
       const found: Errors = {};
+      const social: Record<number, string> = {};
       for (const issue of checked.error.issues) {
+        if (issue.path[0] === 'socialLinks') {
+          const index = typeof issue.path[1] === 'number' ? issue.path[1] : socialLinks.length - 1;
+          social[index] ??= issue.message;
+          continue;
+        }
         const name = names[String(issue.path[0])];
         if (name) found[name] ??= issue.message;
       }
       setErrors(found);
+      setSocialErrors(social);
       return;
     }
     setErrors({});
+    setSocialErrors({});
     setProblem(null);
     setBusy(true);
     try {
-      setSettings(await adminRequest<StoreSettings>(shopPaths.admin.siteSettings, { method: 'PUT', body }));
+      const next = await adminRequest<StoreSettings>(shopPaths.admin.siteSettings, { method: 'PUT', body });
+      setSettings(next);
+      setSocialLinks(next.socialLinks ?? []);
       showFlash('Settings saved. The site shows the new contact details within a minute.');
       router.refresh();
     } catch (error) {
@@ -73,7 +87,7 @@ export function SettingsForm({ settings: initial, account }: SettingsFormProps) 
     }
   };
 
-  const channels = [settings.whatsappE164, settings.phoneE164, settings.email, settings.instagramUrl].filter(Boolean).length;
+  const channels = [settings.whatsappE164, settings.phoneE164, settings.email, settings.instagramUrl].filter(Boolean).length + (settings.socialLinks?.length ?? 0);
   const alerts = Object.values(settings.alerts).filter(Boolean).length;
 
   return (
@@ -82,7 +96,7 @@ export function SettingsForm({ settings: initial, account }: SettingsFormProps) 
         <SummaryCard
           icon={Phone}
           label="Contact channels set"
-          value={`${channels} of 4`}
+          value={channels}
           note={channels === 0 ? <span className="font-semibold text-warning">Customers cannot reach you yet</span> : 'Shown on the site'}
         />
         <SummaryCard icon={Bell} label="Email alerts on" value={`${alerts} of 4`} note={settings.adminNotifyEmail ?? 'Address not set here'} />
@@ -146,6 +160,7 @@ export function SettingsForm({ settings: initial, account }: SettingsFormProps) 
             error={errors.instagram}
             placeholder="https://www.instagram.com/…"
           />
+          <SocialLinksField links={socialLinks} onChange={setSocialLinks} errors={socialErrors} />
         </div>
         <p className="mt-4 text-sm text-text-muted">
           Service areas shown to customers: {settings.serviceAreas.join(' and ')}. Change PIN codes in Delivery.
@@ -206,7 +221,7 @@ export function SettingsForm({ settings: initial, account }: SettingsFormProps) 
         <button type="submit" disabled={busy} className={buttonClass('primary')}>
           Save settings
         </button>
-        {Object.keys(errors).length > 0 && (
+        {Object.keys(errors).length + Object.keys(socialErrors).length > 0 && (
           <p role="alert" className="text-sm font-semibold text-danger">
             Check the boxes marked above.
           </p>
