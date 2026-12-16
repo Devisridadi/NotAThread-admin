@@ -12,23 +12,36 @@
     "typecheck": "next typegen && tsc -p tsconfig.json",
     "lint:boundaries": "depcruise src --config dependency-cruiser.cjs",
     "sync": "node scripts/sync-shared.mjs",
-    "test": "node scripts/test.mjs"
+    "test": "node scripts/test.mjs",
+    "dev:vinext": "vite dev --port 3001",
+    "build:vinext": "vite build",
+    "start:vinext": "wrangler dev --config dist/server/wrangler.json",
+    "deploy:vinext": "vinext-cloudflare deploy --config dist/server/wrangler.json"
   },
   "dependencies": {
+    "@vinext/cloudflare": "^1.5.1",
     "lucide-react": "1.83.0",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-server-dom-webpack": "^19.3.1",
+    "vinext": "^1.4.9",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.2",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "^22.0.0",
     "@types/react": "19.3.3",
     "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-rsc": "^0.5.41",
     "dependency-cruiser": "18.9.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
-    "vitest": "5.1.2"
-  }
+    "vite": "^8.4.4",
+    "vitest": "5.1.2",
+    "wrangler": "^4.172.1"
+  },
+  "type": "module"
 }
