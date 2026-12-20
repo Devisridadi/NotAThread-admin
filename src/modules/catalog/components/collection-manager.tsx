@@ -1,10 +1,10 @@
 'use client';
 
 import type { Collection, Subcategory } from '@nat/contracts/entities';
-import { ArrowDown, ArrowUp, Eye, EyeOff, FolderTree, Layers, Package, Plus } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, FolderTree, ImagePlus, Layers, Package, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { plural } from '@/shared/lib/format';
-import { adminRequest, problemsOf } from '@/shared/lib/admin-client';
+import { adminRequest, problemsOf, uploadPicture } from '@/shared/lib/admin-client';
 import { text } from '@/shared/lib/form-text';
 import { shopPaths } from '@nat/contracts/paths';
 import { useRouter } from 'next/navigation';
@@ -71,15 +71,36 @@ export function CollectionManager({ collections: initial, subcategories: initial
     }
   };
 
-  const saveCollection = (collection: Collection, patch: Partial<Pick<Collection, 'name' | 'description' | 'isVisible'>>, done: string) =>
+  const saveCollection = (
+    collection: Collection,
+    patch: Partial<Pick<Collection, 'name' | 'description' | 'isVisible'>> & { imageFileId?: string | null },
+    done: string,
+    before?: () => Promise<{ imageFileId: string | null }>,
+  ) =>
     run(async () => {
       const next = { ...collection, ...patch };
+      // A new picture is uploaded first; the collection is saved only once the picture is ready.
+      const imageFileId = before ? (await before()).imageFileId : patch.imageFileId !== undefined ? patch.imageFileId : (collection.image?.id ?? null);
       const saved = await adminRequest<Collection>(shopPaths.admin.collection(collection.id), {
         method: 'PUT',
-        body: { name: next.name, slug: next.slug, description: next.description, imageFileId: collection.image?.id ?? null, isVisible: next.isVisible },
+        body: { name: next.name, slug: next.slug, description: next.description, imageFileId, isVisible: next.isVisible },
       });
       setCollections((list) => list.map((item) => (item.id === saved.id ? saved : item)));
     }, done);
+
+  const changePicture = (collection: Collection, file: File) => {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setProblems(['Choose a JPG, PNG or WebP picture.']);
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setProblems(['That picture is over 5 MB. Choose a smaller one.']);
+      return;
+    }
+    void saveCollection(collection, {}, `New picture for ${collection.name} saved`, async () => ({
+      imageFileId: (await uploadPicture(file, 'collection')).fileId,
+    }));
+  };
 
   const saveSub = (sub: Subcategory, patch: Partial<Pick<Subcategory, 'name' | 'isVisible'>>, done: string) =>
     run(async () => {
@@ -171,7 +192,37 @@ export function CollectionManager({ collections: initial, subcategories: initial
                     size="lg"
                     picture={collection.image ? { url: collection.image.thumbUrl ?? collection.image.url, cutout: collection.image.transparent ?? false } : undefined}
                   />
-                  <p className="text-sm text-text-muted">{collection.description}</p>
+                  <div className="flex min-w-0 flex-col gap-2">
+                    <p className="text-sm text-text-muted">{collection.description}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className={`${buttonClass('secondary')} cursor-pointer ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+                        <ImagePlus aria-hidden className="size-4" />
+                        {collection.image ? 'Change picture' : 'Add picture'}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="sr-only"
+                          disabled={busy}
+                          onChange={(event) => {
+                            const file = event.currentTarget.files?.[0];
+                            event.currentTarget.value = '';
+                            if (file) changePicture(collection, file);
+                          }}
+                        />
+                      </label>
+                      {collection.image && (
+                        <button
+                          type="button"
+                          className={buttonClass('quiet')}
+                          disabled={busy}
+                          onClick={() => void saveCollection(collection, { imageFileId: null }, `Picture removed from ${collection.name}`)}
+                        >
+                          Remove picture
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-xs text-text-muted">A square picture works best, 800 pixels wide or more. JPG, PNG or WebP, up to 5 MB.</p>
+                  </div>
                 </div>
                 <details className="group">
                   <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-brand">
