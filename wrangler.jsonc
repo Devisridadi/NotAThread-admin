@@ -3,6 +3,10 @@
   "name": "notathread-admin",
   "compatibility_date": "2026-12-16",
   "compatibility_flags": ["nodejs_compat"],
+  // The backend address is not secret, so it lives here and is kept by every deploy.
+  "vars": { "API_INTERNAL_URL": "https://notathread-backend.onrender.com" },
+  // Keep any settings added in the Cloudflare dashboard when a new version deploys.
+  "keep_vars": true,
   "main": "vinext/server/fetch-handler",
   "assets": {
     "directory": "dist/client",
