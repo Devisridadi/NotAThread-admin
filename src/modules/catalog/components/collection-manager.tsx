@@ -280,6 +280,38 @@ export function CollectionManager({ collections: initial, subcategories: initial
           );
         })}
       </ol>
+
+      <Panel title="New collection" description="It shows on the shop at once, after the others. Hide it until its products are ready.">
+        <form
+          {...handle((data, form) => {
+            const name = text(data, 'name');
+            const slug = slugify(name);
+            if (!name) return;
+            if (!slug) {
+              setProblems(['Use at least one letter or number in the name.']);
+              return;
+            }
+            void run(async () => {
+              const added = await adminRequest<Collection>(shopPaths.admin.collections, {
+                method: 'POST',
+                body: { name, slug, description: text(data, 'description') || null, imageFileId: null, isVisible: true },
+              });
+              setCollections((list) => [...list, added]);
+              form.reset();
+            }, `${name} added`);
+          })}
+          className="grid gap-3 md:grid-cols-2"
+        >
+          <TextField label="Name" name="name" required hint="The web address name is made from it and cannot change later" />
+          <TextAreaField label="Description" name="description" className="md:col-span-2" />
+          <div>
+            <button type="submit" disabled={busy} className={buttonClass('primary')}>
+              <Plus aria-hidden className="size-4" />
+              Add collection
+            </button>
+          </div>
+        </form>
+      </Panel>
     </div>
   );
 }

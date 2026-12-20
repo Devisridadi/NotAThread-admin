@@ -9,7 +9,7 @@ export default async function AdminCollectionsPage() {
   return (
     <Page
       title="Collections"
-      description="Order the five collections, show or hide them, and manage their subcategories."
+      description="Add collections, order them, show or hide them, and manage their subcategories."
     >
       <CollectionManager collections={collections} subcategories={subcategories} productCounts={productCounts} />
     </Page>
