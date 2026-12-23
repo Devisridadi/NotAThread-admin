@@ -25,10 +25,10 @@ export default async function AdminLoginPage({ searchParams }: Props) {
     <div className="on-dark flex min-h-screen items-center justify-center bg-night px-4 py-10">
       <div className="w-full max-w-sm rounded-3xl bg-surface p-7 text-text shadow-xl [--color-focus-ring:var(--color-brand)]">
         <Image
-          src="/images/brand/logo.png"
+          src="/images/brand/logo-v2.png"
           alt="Not a Thread"
           width={192}
-          height={108}
+          height={136}
           loading="eager"
           className="mx-auto h-20 w-auto rounded-xl bg-night p-2"
         />

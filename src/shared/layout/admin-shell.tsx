@@ -13,10 +13,10 @@ export function AdminShell({ user, children }: { user: string; children: ReactNo
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 lg:block lg:min-h-0 lg:flex-1 lg:space-y-4 lg:overflow-y-auto lg:py-5 lg:[scrollbar-color:var(--color-night-plum)_transparent] lg:[scrollbar-width:thin]">
           <Link href={routes.dashboard()} className="inline-flex min-h-11 items-center gap-3">
             <Image
-              src="/images/brand/logo.png"
+              src="/images/brand/logo-v2.png"
               alt="Not a Thread admin, go to dashboard"
               width={192}
-              height={108}
+              height={136}
               loading="eager"
               className="h-12 w-auto lg:h-16"
             />
